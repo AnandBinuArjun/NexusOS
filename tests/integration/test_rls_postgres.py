@@ -76,3 +76,50 @@ def test_audit_events_is_append_only_for_app_role():
     with engine.begin() as conn:
         with pytest.raises(SQLAlchemyError):
             conn.execute(text("DELETE FROM audit_events"))
+
+
+def test_rls_isolates_tenant_invitations():
+    engine = _app_engine()
+    tenant_a = str(uuid.uuid4())
+    tenant_b = str(uuid.uuid4())
+    user_a = str(uuid.uuid4())
+    inv_a = str(uuid.uuid4())
+    inv_b = str(uuid.uuid4())
+    tok_a = uuid.uuid4().hex + uuid.uuid4().hex
+    tok_b = uuid.uuid4().hex + uuid.uuid4().hex
+
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO tenants (id, slug, name) VALUES (:a, :sa, 'Inv A'), (:b, :sb, 'Inv B')"),
+            {"a": tenant_a, "sa": f"inv-a-{tenant_a[:8]}", "b": tenant_b, "sb": f"inv-b-{tenant_b[:8]}"},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO users (id, oidc_subject, email, full_name, status) "
+                "VALUES (:u, :sub, :em, 'Inviter', 'active')"
+            ),
+            {"u": user_a, "sub": f"oidc|{user_a}", "em": f"inv-{user_a[:8]}@example.com"},
+        )
+        conn.execute(text("SELECT set_config('app.current_tenant_id', :tid, true)"), {"tid": tenant_a})
+        conn.execute(
+            text(
+                "INSERT INTO tenant_invitations (id, tenant_id, email, role_code, token_hash, invited_by, status, expires_at) "
+                "VALUES (:id, :tid, 'a@example.com', 'auditor', :th, :ub, 'pending', now() + interval '7 days')"
+            ),
+            {"id": inv_a, "tid": tenant_a, "th": tok_a, "ub": user_a},
+        )
+        conn.execute(text("SELECT set_config('app.current_tenant_id', :tid, true)"), {"tid": tenant_b})
+        conn.execute(
+            text(
+                "INSERT INTO tenant_invitations (id, tenant_id, email, role_code, token_hash, invited_by, status, expires_at) "
+                "VALUES (:id, :tid, 'b@example.com', 'auditor', :th, :ub, 'pending', now() + interval '7 days')"
+            ),
+            {"id": inv_b, "tid": tenant_b, "th": tok_b, "ub": user_a},
+        )
+
+        visible = conn.execute(text("SELECT id::text FROM tenant_invitations")).scalars().all()
+        assert inv_b in visible
+        assert inv_a not in visible
+
+        conn.execute(text("SELECT set_config('app.current_tenant_id', '', true)"))
+        assert conn.execute(text("SELECT id FROM tenant_invitations")).all() == []

@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.audit.service import record_audit_and_outbox
-from app.core.auth import Principal, get_current_user, require_permission
+from app.core.auth import Principal, get_current_user, require_permission, revoke_user_tenant_sessions
 from app.core.errors import ProblemError
 from app.db.base import get_db, set_tenant_context
 from app.db.models import Membership, Role, Tenant, TenantInvitation, User, Workflow, WorkflowVersion
@@ -28,13 +28,32 @@ def _hash_token(raw_token: str) -> str:
 class WorkspaceCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=200)
     slug: str = Field(..., min_length=4, max_length=64)
+    locale: str = Field(default="en-US", min_length=2, max_length=16)
+    timezone: str = Field(default="UTC", min_length=1, max_length=64)
+    base_currency: str = Field(default="USD", min_length=3, max_length=3)
 
 
 class WorkspaceCreateResponse(BaseModel):
     tenant_id: str
     slug: str
     name: str
+    locale: str = "en-US"
+    timezone: str = "UTC"
+    base_currency: str = "USD"
     role_code: str = "tenant_admin"
+
+
+class InvitationSummary(BaseModel):
+    id: str
+    email: str
+    role_code: str
+    status: str
+    expires_at: datetime
+    created_at: datetime
+
+
+class UpdateMemberRoleRequest(BaseModel):
+    role_code: str = Field(..., min_length=2, max_length=64)
 
 
 class InvitationCreateRequest(BaseModel):
@@ -93,7 +112,14 @@ def create_workspace(
     if admin_role is None:
         raise ProblemError(status=500, title="Role Missing", detail="Default 'tenant_admin' role is not seeded.")
 
-    tenant = Tenant(slug=slug, name=body.name.strip(), status="active")
+    tenant = Tenant(
+        slug=slug,
+        name=body.name.strip(),
+        status="active",
+        locale=body.locale.strip(),
+        timezone=body.timezone.strip(),
+        base_currency=body.base_currency.strip().upper(),
+    )
     db.add(tenant)
     db.flush()
 
@@ -131,11 +157,18 @@ def create_workspace(
         aggregate_version=1,
         reason="Self-service workspace creation",
         correlation_id=corr_id,
-        after_snapshot={"slug": tenant.slug, "name": tenant.name},
+        after_snapshot={"slug": tenant.slug, "name": tenant.name, "base_currency": tenant.base_currency},
         outbox_payload={"tenant_id": tenant.id, "slug": tenant.slug},
     )
     db.commit()
-    return WorkspaceCreateResponse(tenant_id=tenant.id, slug=tenant.slug, name=tenant.name)
+    return WorkspaceCreateResponse(
+        tenant_id=tenant.id,
+        slug=tenant.slug,
+        name=tenant.name,
+        locale=tenant.locale,
+        timezone=tenant.timezone,
+        base_currency=tenant.base_currency,
+    )
 
 
 @router.post("/invitations", response_model=InvitationCreateResponse, status_code=201)
@@ -243,3 +276,175 @@ def accept_invitation(
     )
     db.commit()
     return InvitationAcceptResponse(tenant_id=tenant.id, tenant_slug=tenant.slug, role_code=role.code)
+
+
+@router.get("/invitations", response_model=list[InvitationSummary])
+def list_invitations(
+    principal: Principal = Depends(require_permission("identity:read")),
+    db: Session = Depends(get_db),
+) -> list[InvitationSummary]:
+    """List workspace invitations (never returns raw token or token hash)."""
+    rows = db.execute(
+        select(TenantInvitation)
+        .where(TenantInvitation.tenant_id == principal.tenant_id)
+        .order_by(TenantInvitation.created_at.desc())
+    ).scalars().all()
+    return [
+        InvitationSummary(
+            id=r.id,
+            email=r.email,
+            role_code=r.role_code,
+            status=r.status,
+            expires_at=r.expires_at,
+            created_at=r.created_at,
+        )
+        for r in rows
+    ]
+
+
+@router.delete("/invitations/{invitation_id}")
+def revoke_invitation(
+    invitation_id: str,
+    principal: Principal = Depends(require_permission("identity:invite")),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    """Revoke a pending invitation inside the active tenant."""
+    inv = db.execute(
+        select(TenantInvitation).where(
+            TenantInvitation.id == invitation_id,
+            TenantInvitation.tenant_id == principal.tenant_id,
+        )
+    ).scalar_one_or_none()
+    if inv is None:
+        raise ProblemError(status=404, title="Invitation Not Found", detail="Invitation not found in this workspace.")
+    if inv.status != "pending":
+        raise ProblemError(status=409, title="Cannot Revoke", detail=f"Invitation is already '{inv.status}'.")
+    inv.status = "revoked"
+    inv.version += 1
+    record_audit_and_outbox(
+        db,
+        tenant_id=principal.tenant_id,
+        actor_id=principal.user_id,
+        action="invitation.revoked",
+        event_type="invitation.revoked",
+        resource_type="invitation",
+        resource_id=inv.id,
+        aggregate_version=inv.version,
+        reason="Invitation revoked by admin",
+        correlation_id=principal.correlation_id,
+        after_snapshot={"status": "revoked"},
+        outbox_payload={"invitation_id": inv.id},
+    )
+    db.commit()
+    return {"id": inv.id, "status": "revoked"}
+
+
+@router.patch("/tenants/current/members/{user_id}/role")
+def update_member_role(
+    user_id: str,
+    body: UpdateMemberRoleRequest,
+    principal: Principal = Depends(require_permission("identity:invite")),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    """Update a member's role while protecting the last active tenant_admin."""
+    mem = db.execute(
+        select(Membership).where(
+            Membership.tenant_id == principal.tenant_id,
+            Membership.user_id == user_id,
+            Membership.status == "active",
+        )
+    ).scalar_one_or_none()
+    if mem is None:
+        raise ProblemError(status=404, title="Member Not Found", detail="Active member not found in this workspace.")
+    new_role = db.execute(select(Role).where(Role.code == body.role_code)).scalar_one_or_none()
+    if new_role is None:
+        raise ProblemError(status=422, title="Invalid Role", detail=f"Role '{body.role_code}' does not exist.")
+    old_role = db.execute(select(Role).where(Role.id == mem.role_id)).scalar_one()
+    if old_role.code == "tenant_admin" and new_role.code != "tenant_admin":
+        admin_count = len(
+            db.execute(
+                select(Membership.id).where(
+                    Membership.tenant_id == principal.tenant_id,
+                    Membership.role_id == old_role.id,
+                    Membership.status == "active",
+                )
+            ).scalars().all()
+        )
+        if admin_count <= 1:
+            raise ProblemError(
+                status=409,
+                title="Last Admin Protected",
+                detail="Cannot demote the last active tenant_admin in this workspace.",
+            )
+    mem.role_id = new_role.id
+    mem.version += 1
+    record_audit_and_outbox(
+        db,
+        tenant_id=principal.tenant_id,
+        actor_id=principal.user_id,
+        action="member.role_updated",
+        event_type="member.role_updated",
+        resource_type="membership",
+        resource_id=mem.id,
+        aggregate_version=mem.version,
+        reason=f"Role changed {old_role.code} -> {new_role.code}",
+        correlation_id=principal.correlation_id,
+        after_snapshot={"user_id": user_id, "role_code": new_role.code},
+        outbox_payload={"user_id": user_id, "role_code": new_role.code},
+    )
+    db.commit()
+    return {"user_id": user_id, "role_code": new_role.code}
+
+
+@router.delete("/tenants/current/members/{user_id}")
+def deactivate_member(
+    user_id: str,
+    principal: Principal = Depends(require_permission("identity:invite")),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    """Deactivate a workspace membership and revoke that user's sessions in this tenant."""
+    mem = db.execute(
+        select(Membership).where(
+            Membership.tenant_id == principal.tenant_id,
+            Membership.user_id == user_id,
+            Membership.status == "active",
+        )
+    ).scalar_one_or_none()
+    if mem is None:
+        raise ProblemError(status=404, title="Member Not Found", detail="Active member not found in this workspace.")
+    role = db.execute(select(Role).where(Role.id == mem.role_id)).scalar_one()
+    if role.code == "tenant_admin":
+        admin_count = len(
+            db.execute(
+                select(Membership.id).where(
+                    Membership.tenant_id == principal.tenant_id,
+                    Membership.role_id == role.id,
+                    Membership.status == "active",
+                )
+            ).scalars().all()
+        )
+        if admin_count <= 1:
+            raise ProblemError(
+                status=409,
+                title="Last Admin Protected",
+                detail="Cannot remove the last active tenant_admin in this workspace.",
+            )
+    mem.status = "inactive"
+    mem.version += 1
+    revoke_user_tenant_sessions(db, user_id, principal.tenant_id)
+    record_audit_and_outbox(
+        db,
+        tenant_id=principal.tenant_id,
+        actor_id=principal.user_id,
+        action="member.deactivated",
+        event_type="member.deactivated",
+        resource_type="membership",
+        resource_id=mem.id,
+        aggregate_version=mem.version,
+        reason="Member deactivated by admin",
+        correlation_id=principal.correlation_id,
+        after_snapshot={"user_id": user_id, "status": "inactive"},
+        outbox_payload={"user_id": user_id},
+    )
+    db.commit()
+    return {"user_id": user_id, "status": "inactive"}

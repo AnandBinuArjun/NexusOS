@@ -59,7 +59,7 @@ export default function PublicLandingPage() {
             <Link href="/status" style={{ color: "var(--muted)" }}>Status</Link>
             <Link href="/privacy" style={{ color: "var(--muted)" }}>Privacy</Link>
             <Link href="/login" className="btn">Sign in</Link>
-            <Link href="/onboarding" className="btn btn-primary">Create Workspace</Link>
+            <Link href="/signup" className="btn btn-primary">Create account</Link>
           </nav>
         </div>
       </header>
@@ -77,8 +77,8 @@ export default function PublicLandingPage() {
             inside a single auditable Business Operating System.
           </p>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-            <Link href="/onboarding" className="btn btn-primary">Create Workspace</Link>
-            <Link href="/login" className="btn">Sign in (Demo Personas)</Link>
+            <Link href="/signup" className="btn btn-primary">Create account</Link>
+            <Link href="/login" className="btn">Sign in</Link>
             <Link href="/security" className="btn">Security &amp; Trust</Link>
           </div>
         </section>

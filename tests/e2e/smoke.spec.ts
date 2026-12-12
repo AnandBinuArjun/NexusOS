@@ -7,7 +7,8 @@ test("sign in via local dev persona, view dashboard, navigate CRM leads, and sig
   await expect(page.getByRole("heading", { name: /NexusOS Sign In/i })).toBeVisible();
   await expect(page.getByText(/LOCAL DEV \/ TEST ONLY/i)).toBeVisible();
 
-  await page.getByRole("button", { name: /Sign in/i }).first().click();
+  await page.getByRole("button", { name: /Show local demo personas/i }).click();
+  await page.getByRole("button", { name: "Sign in", exact: true }).first().click();
   await expect(page).toHaveURL(/\/dashboard/);
   await expect(page.getByRole("heading", { name: "Dashboard" })).toBeVisible();
 

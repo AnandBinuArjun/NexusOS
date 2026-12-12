@@ -38,13 +38,15 @@ def build_oidc_authorization_request(
     client_id: str,
     redirect_uri: str,
     scope: str = "openid email profile",
+    prompt: str | None = None,
+    acr_values: str | None = None,
 ) -> PKCEAuthRequest:
     code_verifier = _b64url(secrets.token_bytes(32))
     code_challenge = generate_code_challenge_s256(code_verifier)
     state = _b64url(secrets.token_bytes(24))
     nonce = _b64url(secrets.token_bytes(24))
 
-    params = {
+    params: dict[str, str] = {
         "response_type": "code",
         "client_id": client_id,
         "redirect_uri": redirect_uri,
@@ -54,6 +56,10 @@ def build_oidc_authorization_request(
         "code_challenge": code_challenge,
         "code_challenge_method": "S256",
     }
+    if prompt:
+        params["prompt"] = prompt
+    if acr_values:
+        params["acr_values"] = acr_values
     sep = "&" if "?" in authorization_endpoint else "?"
     return PKCEAuthRequest(
         authorization_url=f"{authorization_endpoint}{sep}{urlencode(params)}",

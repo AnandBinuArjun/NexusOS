@@ -3,7 +3,7 @@
 > Auto-generated from [`packages/contracts/openapi.json`](../packages/contracts/openapi.json) using `scripts/generate_api_reference.py`. **Never edit manually.**
 
 - **Base URL (local):** `http://localhost:8000`
-- **Total Operations:** `86`
+- **Total Operations:** `96`
 - **Error Format:** RFC 9457 (`application/problem+json`) with `correlation_id`
 - **Auth:** `HttpOnly` cookie (`nexusos_session`) + `X-CSRF-Token` on mutations, **or** `Authorization: Bearer <token>`
 - **Concurrency & Idempotency:** `Idempotency-Key` on create actions; `If-Match: "<version>"` on updates
@@ -100,12 +100,18 @@ curl -s http://localhost:8000/api/v1/auth/me \
 
 | Method | Path | Summary |
 |---|---|---|
+| `DELETE` | `/api/v1/auth/account` | Delete My Account |
+| `POST` | `/api/v1/auth/account/deactivate` | Deactivate My Account |
+| `GET` | `/api/v1/auth/config` | Get Auth Config |
 | `GET` | `/api/v1/auth/dev-personas` | List Dev Personas |
 | `POST` | `/api/v1/auth/dev-token` | Issue Dev Token |
 | `POST` | `/api/v1/auth/logout` | Logout |
 | `GET` | `/api/v1/auth/me` | Get Me |
 | `GET` | `/api/v1/auth/oidc/callback` | Oidc Callback |
 | `GET` | `/api/v1/auth/oidc/login` | Oidc Login |
+| `GET` | `/api/v1/auth/sessions` | List My Sessions |
+| `POST` | `/api/v1/auth/sessions/revoke-all` | Revoke All Sessions |
+| `POST` | `/api/v1/auth/switch-tenant` | Switch Tenant |
 | `GET` | `/api/v1/roles` | List Roles Matrix |
 | `GET` | `/api/v1/tenants` | List My Tenants |
 | `GET` | `/api/v1/tenants/current/members` | List Current Tenant Members |
@@ -130,9 +136,13 @@ curl -s http://localhost:8000/api/v1/auth/me \
 
 | Method | Path | Summary |
 |---|---|---|
+| `GET` | `/api/v1/invitations` | List Invitations |
 | `POST` | `/api/v1/invitations` | Create Invitation |
 | `POST` | `/api/v1/invitations/accept` | Accept Invitation |
+| `DELETE` | `/api/v1/invitations/{invitation_id}` | Revoke Invitation |
 | `POST` | `/api/v1/onboarding/workspaces` | Create Workspace |
+| `DELETE` | `/api/v1/tenants/current/members/{user_id}` | Deactivate Member |
+| `PATCH` | `/api/v1/tenants/current/members/{user_id}/role` | Update Member Role |
 
 ## Projects & HR
 
