@@ -3,7 +3,7 @@
 > Auto-generated from [`packages/contracts/openapi.json`](../packages/contracts/openapi.json) using `scripts/generate_api_reference.py`. **Never edit manually.**
 
 - **Base URL (local):** `http://localhost:8000`
-- **Total Operations:** `77`
+- **Total Operations:** `83`
 - **Error Format:** RFC 9457 (`application/problem+json`) with `correlation_id`
 - **Auth:** `HttpOnly` cookie (`nexusos_session`) + `X-CSRF-Token` on mutations, **or** `Authorization: Bearer <token>`
 - **Concurrency & Idempotency:** `Idempotency-Key` on create actions; `If-Match: "<version>"` on updates
@@ -125,6 +125,17 @@ curl -s http://localhost:8000/api/v1/auth/me \
 | `GET` | `/api/v1/documents` | List Documents |
 | `POST` | `/api/v1/documents` | Ingest Document |
 | `POST` | `/api/v1/documents/{document_id}/revoke` | Revoke Document |
+
+## Projects & HR
+
+| Method | Path | Summary |
+|---|---|---|
+| `GET` | `/api/v1/hr/employees` | List Employees |
+| `POST` | `/api/v1/hr/employees` | Create Employee |
+| `POST` | `/api/v1/hr/leave` | Request Leave |
+| `POST` | `/api/v1/hr/leave/{leave_id}/decide` | Decide Leave |
+| `POST` | `/api/v1/projects` | Create Project |
+| `POST` | `/api/v1/projects/{project_id}/tasks` | Create Project Task |
 
 ## Reports & Observability
 

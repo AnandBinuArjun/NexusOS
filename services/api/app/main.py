@@ -22,6 +22,7 @@ from app.domains.finance.ledger_router import router as ledger_router
 from app.domains.finance.router import router as finance_router
 from app.domains.identity.router import router as identity_router
 from app.domains.inventory.router import router as inventory_router
+from app.domains.projects.router import router as projects_hr_router
 from app.domains.reports.router import router as reports_router
 from app.domains.sales.router import router as sales_router
 from app.domains.support.router import router as support_router
@@ -135,6 +136,7 @@ def create_app() -> FastAPI:
     app.include_router(finance_router, prefix="/api/v1")
     app.include_router(ledger_router, prefix="/api/v1")
     app.include_router(inventory_router, prefix="/api/v1")
+    app.include_router(projects_hr_router, prefix="/api/v1")
     app.include_router(approvals_router, prefix="/api/v1")
     app.include_router(workflows_router, prefix="/api/v1")
     app.include_router(support_router, prefix="/api/v1")
