@@ -13,6 +13,7 @@ from app.core.auth import Principal, require_permission
 from app.core.errors import ProblemError
 from app.db.base import get_db
 from app.db.models import Approval, Quote, StepRun, Workflow, WorkflowRun
+from app.domains.workflows.dag_validator import WorkflowEdge, WorkflowNode, validate_workflow_dag
 from app.policy.tiers import RiskTier, canonical_action_hash
 
 router = APIRouter(tags=["Workflows"])
@@ -77,6 +78,35 @@ def _run_with_steps(db: Session, run: WorkflowRun) -> WorkflowRunResponse:
     resp = WorkflowRunResponse.model_validate(run)
     resp.steps = [StepRunResponse.model_validate(s) for s in steps]
     return resp
+
+
+class DAGValidateRequest(BaseModel):
+    nodes: list[dict[str, Any]]
+    edges: list[dict[str, str]]
+
+
+@router.post("/workflows/validate")
+def validate_dag_endpoint(
+    body: DAGValidateRequest,
+    _principal: Principal = Depends(require_permission("workflows:read")),
+) -> dict[str, Any]:
+    """Validate a workflow DAG before draft publication (cycles, triggers, R2/R3 approval gate)."""
+    nodes = [
+        WorkflowNode(
+            id=str(n["id"]),
+            node_type=n["node_type"],
+            label=str(n.get("label", "")),
+            risk_tier=n.get("risk_tier", "R0"),
+        )
+        for n in body.nodes
+    ]
+    edges = [WorkflowEdge(source=str(e["source"]), target=str(e["target"])) for e in body.edges]
+    result = validate_workflow_dag(nodes, edges)
+    return {
+        "valid": result.valid,
+        "errors": result.errors,
+        "execution_order": result.execution_order,
+    }
 
 
 @router.get("/workflows", response_model=list[WorkflowResponse])
