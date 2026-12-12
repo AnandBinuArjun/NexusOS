@@ -42,6 +42,7 @@ from app.rag.service import chunk_document_text, compute_checksum
 
 PERMISSIONS = [
     ("identity:read", "Read tenant members, roles, and security configuration"),
+    ("identity:invite", "Invite new team members to the active workspace"),
     ("crm:read", "Read accounts, contacts, leads, opportunities, and activities"),
     ("crm:write", "Create and update accounts, contacts, leads, opportunities, and activities"),
     ("sales:read", "Read quotes and accepted orders"),
@@ -79,7 +80,7 @@ ROLES = {
         "Tenant Administrator",
         "Full Phase 0–3 access within assigned tenant (still subject to SoD on approvals)",
         [
-            "identity:read", "crm:read", "crm:write",
+            "identity:read", "identity:invite", "crm:read", "crm:write",
             "sales:read", "sales:write", "finance:read", "finance:draft", "finance:post",
             "inventory:write", "procurement:write",
             "projects:write", "hr:read", "hr:write",

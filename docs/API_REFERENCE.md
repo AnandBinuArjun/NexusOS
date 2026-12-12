@@ -3,7 +3,7 @@
 > Auto-generated from [`packages/contracts/openapi.json`](../packages/contracts/openapi.json) using `scripts/generate_api_reference.py`. **Never edit manually.**
 
 - **Base URL (local):** `http://localhost:8000`
-- **Total Operations:** `83`
+- **Total Operations:** `86`
 - **Error Format:** RFC 9457 (`application/problem+json`) with `correlation_id`
 - **Auth:** `HttpOnly` cookie (`nexusos_session`) + `X-CSRF-Token` on mutations, **or** `Authorization: Bearer <token>`
 - **Concurrency & Idempotency:** `Idempotency-Key` on create actions; `If-Match: "<version>"` on updates
@@ -125,6 +125,14 @@ curl -s http://localhost:8000/api/v1/auth/me \
 | `GET` | `/api/v1/documents` | List Documents |
 | `POST` | `/api/v1/documents` | Ingest Document |
 | `POST` | `/api/v1/documents/{document_id}/revoke` | Revoke Document |
+
+## Onboarding & Invitations
+
+| Method | Path | Summary |
+|---|---|---|
+| `POST` | `/api/v1/invitations` | Create Invitation |
+| `POST` | `/api/v1/invitations/accept` | Accept Invitation |
+| `POST` | `/api/v1/onboarding/workspaces` | Create Workspace |
 
 ## Projects & HR
 

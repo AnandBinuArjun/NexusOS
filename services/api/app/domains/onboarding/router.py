@@ -1,0 +1,245 @@
+from __future__ import annotations
+
+import hashlib
+import re
+import secrets
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.audit.service import record_audit_and_outbox
+from app.core.auth import Principal, get_current_user, require_permission
+from app.core.errors import ProblemError
+from app.db.base import get_db, set_tenant_context
+from app.db.models import Membership, Role, Tenant, TenantInvitation, User, Workflow, WorkflowVersion
+
+router = APIRouter(tags=["Onboarding & Invitations"])
+
+SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{2,62}[a-z0-9]$")
+
+
+def _hash_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+class WorkspaceCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=200)
+    slug: str = Field(..., min_length=4, max_length=64)
+
+
+class WorkspaceCreateResponse(BaseModel):
+    tenant_id: str
+    slug: str
+    name: str
+    role_code: str = "tenant_admin"
+
+
+class InvitationCreateRequest(BaseModel):
+    email: EmailStr
+    role_code: str = Field(default="salesperson", min_length=2, max_length=64)
+    expires_days: int = Field(default=7, ge=1, le=30)
+
+
+class InvitationCreateResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    email: str
+    role_code: str
+    status: str
+    expires_at: datetime
+    # Returned ONCE on creation; only SHA-256 hash is persisted in DB.
+    invitation_token: str
+
+
+class InvitationAcceptRequest(BaseModel):
+    invitation_token: str = Field(..., min_length=16, max_length=200)
+
+
+class InvitationAcceptResponse(BaseModel):
+    tenant_id: str
+    tenant_slug: str
+    role_code: str
+    status: str = "accepted"
+
+
+@router.post("/onboarding/workspaces", response_model=WorkspaceCreateResponse, status_code=201)
+def create_workspace(
+    request: Request,
+    body: WorkspaceCreateRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> WorkspaceCreateResponse:
+    """Provision a new isolated tenant workspace for the authenticated user."""
+    slug = body.slug.strip().lower()
+    if not SLUG_RE.match(slug):
+        raise ProblemError(
+            status=422,
+            title="Invalid Workspace Slug",
+            detail="Slug must be 4-64 lowercase alphanumeric characters or hyphens.",
+        )
+
+    existing = db.execute(select(Tenant.id).where(Tenant.slug == slug)).scalar_one_or_none()
+    if existing is not None:
+        raise ProblemError(
+            status=409,
+            title="Workspace Slug Taken",
+            detail=f"Workspace slug '{slug}' is already in use.",
+        )
+
+    admin_role = db.execute(select(Role).where(Role.code == "tenant_admin")).scalar_one_or_none()
+    if admin_role is None:
+        raise ProblemError(status=500, title="Role Missing", detail="Default 'tenant_admin' role is not seeded.")
+
+    tenant = Tenant(slug=slug, name=body.name.strip(), status="active")
+    db.add(tenant)
+    db.flush()
+
+    set_tenant_context(db, tenant.id, user_id=user.id)
+    db.add(Membership(tenant_id=tenant.id, user_id=user.id, role_id=admin_role.id, status="active"))
+
+    wf = Workflow(
+        tenant_id=tenant.id,
+        slug="enquiry-to-invoice",
+        name="Enquiry to Draft Invoice",
+        description="Default workspace recipe with R2 approval gate.",
+        enabled=True,
+        active_version=1,
+    )
+    db.add(wf)
+    db.flush()
+    db.add(
+        WorkflowVersion(
+            tenant_id=tenant.id,
+            workflow_id=wf.id,
+            version_number=1,
+            definition={"steps": [{"key": "validate_quote", "type": "check"}, {"key": "await_approval", "type": "approval", "risk_tier": "R2"}]},
+        )
+    )
+
+    corr_id = getattr(request.state, "correlation_id", "onboarding")
+    record_audit_and_outbox(
+        db,
+        tenant_id=tenant.id,
+        actor_id=user.id,
+        action="tenant.provisioned",
+        event_type="tenant.provisioned",
+        resource_type="tenant",
+        resource_id=tenant.id,
+        aggregate_version=1,
+        reason="Self-service workspace creation",
+        correlation_id=corr_id,
+        after_snapshot={"slug": tenant.slug, "name": tenant.name},
+        outbox_payload={"tenant_id": tenant.id, "slug": tenant.slug},
+    )
+    db.commit()
+    return WorkspaceCreateResponse(tenant_id=tenant.id, slug=tenant.slug, name=tenant.name)
+
+
+@router.post("/invitations", response_model=InvitationCreateResponse, status_code=201)
+def create_invitation(
+    body: InvitationCreateRequest,
+    principal: Principal = Depends(require_permission("identity:invite")),
+    db: Session = Depends(get_db),
+) -> InvitationCreateResponse:
+    """Create a short-lived, single-use team invitation storing only its SHA-256 hash."""
+    role = db.execute(select(Role).where(Role.code == body.role_code)).scalar_one_or_none()
+    if role is None:
+        raise ProblemError(status=422, title="Invalid Role", detail=f"Role '{body.role_code}' does not exist.")
+
+    raw_token = secrets.token_urlsafe(32)
+    inv = TenantInvitation(
+        tenant_id=principal.tenant_id,
+        email=str(body.email).strip().lower(),
+        role_code=role.code,
+        token_hash=_hash_token(raw_token),
+        invited_by=principal.user_id,
+        status="pending",
+        expires_at=datetime.now(timezone.utc) + timedelta(days=body.expires_days),
+    )
+    db.add(inv)
+    db.flush()
+
+    record_audit_and_outbox(
+        db,
+        tenant_id=principal.tenant_id,
+        actor_id=principal.user_id,
+        action="invitation.created",
+        event_type="invitation.created",
+        resource_type="invitation",
+        resource_id=inv.id,
+        aggregate_version=1,
+        reason=f"Invited {inv.role_code}",
+        correlation_id=principal.correlation_id,
+        after_snapshot={"role_code": inv.role_code, "status": "pending"},
+        outbox_payload={"invitation_id": inv.id, "role_code": inv.role_code},
+    )
+    db.commit()
+    return InvitationCreateResponse(
+        id=inv.id,
+        email=inv.email,
+        role_code=inv.role_code,
+        status=inv.status,
+        expires_at=inv.expires_at,
+        invitation_token=raw_token,
+    )
+
+
+@router.post("/invitations/accept", response_model=InvitationAcceptResponse)
+def accept_invitation(
+    request: Request,
+    body: InvitationAcceptRequest,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> InvitationAcceptResponse:
+    """Redeem a single-use invitation token into a verified active tenant membership."""
+    inv = db.execute(
+        select(TenantInvitation).where(TenantInvitation.token_hash == _hash_token(body.invitation_token))
+    ).scalar_one_or_none()
+    if inv is None:
+        raise ProblemError(status=404, title="Invitation Not Found", detail="Invalid invitation token.")
+    if inv.status != "pending":
+        raise ProblemError(status=409, title="Invitation Already Used", detail=f"Invitation is '{inv.status}'.")
+
+    now = datetime.now(timezone.utc)
+    exp = inv.expires_at if inv.expires_at.tzinfo is not None else inv.expires_at.replace(tzinfo=timezone.utc)
+    if now > exp:
+        inv.status = "expired"
+        inv.version += 1
+        db.commit()
+        raise ProblemError(status=409, title="Invitation Expired", detail="Invitation token has expired.")
+
+    tenant = db.execute(select(Tenant).where(Tenant.id == inv.tenant_id)).scalar_one()
+    role = db.execute(select(Role).where(Role.code == inv.role_code)).scalar_one()
+    set_tenant_context(db, tenant.id, user_id=user.id)
+
+    existing_mem = db.execute(
+        select(Membership).where(Membership.tenant_id == tenant.id, Membership.user_id == user.id)
+    ).scalar_one_or_none()
+    if existing_mem is None:
+        db.add(Membership(tenant_id=tenant.id, user_id=user.id, role_id=role.id, status="active"))
+
+    inv.status = "accepted"
+    inv.accepted_by = user.id
+    inv.accepted_at = now
+    inv.version += 1
+
+    corr_id = getattr(request.state, "correlation_id", "invitation-accept")
+    record_audit_and_outbox(
+        db,
+        tenant_id=tenant.id,
+        actor_id=user.id,
+        action="invitation.accepted",
+        event_type="invitation.accepted",
+        resource_type="invitation",
+        resource_id=inv.id,
+        aggregate_version=inv.version,
+        reason="Invitation redeemed",
+        correlation_id=corr_id,
+        after_snapshot={"role_code": role.code, "status": "accepted"},
+        outbox_payload={"invitation_id": inv.id, "user_id": user.id},
+    )
+    db.commit()
+    return InvitationAcceptResponse(tenant_id=tenant.id, tenant_slug=tenant.slug, role_code=role.code)
