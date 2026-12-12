@@ -80,7 +80,7 @@ def _entry_response(db: Session, entry: JournalEntry) -> JournalEntryResponse:
         select(JournalLine).where(JournalLine.tenant_id == entry.tenant_id, JournalLine.entry_id == entry.id)
     ).scalars().all()
     resp = JournalEntryResponse.model_validate(entry)
-    resp.lines = [JournalLineResponse.model_validate(l) for l in lines]
+    resp.lines = [JournalLineResponse.model_validate(line) for line in lines]
     return resp
 
 

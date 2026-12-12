@@ -56,8 +56,11 @@ jobs:
         env:
           PGPASSWORD: ci_pg_superuser_pw
         run: |
-          psql -h localhost -U postgres -d nexusos -f infra/compose/init-db.sql
-          psql -h localhost -U nexusos_migrator -d nexusos -f migrations/sql/0001_phase0_phase1_schema_rls.sql
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d nexusos -f infra/compose/init-db.sql
+          for f in migrations/sql/*.sql; do
+            echo "Applying $f"
+            PGPASSWORD=change_me_local_mig_pw psql -v ON_ERROR_STOP=1 -h localhost -U nexusos_migrator -d nexusos -f "$f"
+          done
       - name: Verify OpenAPI contract has no drift
         run: |
           python scripts/export_openapi.py

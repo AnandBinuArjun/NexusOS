@@ -78,8 +78,8 @@ def test_unbalanced_journal_rejected_and_immutable_reversal(test_db_session):
         # Immutable reversal swaps debit and credit
         rev = reverse_journal_entry(entry_id=posted.id, principal=finance, db=db)
         assert rev.reversed_from_id == posted.id
-        assert sum(l.debit for l in rev.lines) == Decimal("720.0000")
-        assert sum(l.credit for l in rev.lines) == Decimal("720.0000")
+        assert sum(line.debit for line in rev.lines) == Decimal("720.0000")
+        assert sum(line.credit for line in rev.lines) == Decimal("720.0000")
         assert get_journal_entry(entry_id=posted.id, principal=finance, db=db).status == "reversed"
 
 

@@ -13,6 +13,7 @@ import uuid
 
 import pytest
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import SQLAlchemyError
 
 pytestmark = pytest.mark.postgres
 
@@ -70,7 +71,8 @@ def test_rls_denies_default_and_isolates_two_tenants():
 def test_audit_events_is_append_only_for_app_role():
     engine = _app_engine()
     with engine.begin() as conn:
-        with pytest.raises(Exception):
+        with pytest.raises(SQLAlchemyError):
             conn.execute(text("UPDATE audit_events SET reason = 'tampered'"))
-        with pytest.raises(Exception):
+    with engine.begin() as conn:
+        with pytest.raises(SQLAlchemyError):
             conn.execute(text("DELETE FROM audit_events"))
