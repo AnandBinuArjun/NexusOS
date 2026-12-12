@@ -1,0 +1,14 @@
+flowchart TD
+  subgraph Local["Local Development (Docker Compose)"]
+    LWEB["Next.js :3000"] --> LAPI["FastAPI :8000"]
+    LAPI --> LPG[("pgvector/pgvector:pg16 :5432")]
+    LAPI --> LRED[("Redis 7 :6379")]
+    LAPI --> LMIN[("MinIO :9000")]
+    LTMP["Temporal (profile: phase2)"] -.-> LPG
+  end
+  subgraph AWS["AWS Reference Architecture (Terraform Skeleton — NOT Deployed)"]
+    ALB["ALB + WAF + TLS"] --> ECS["ECS Fargate (API / Web / Worker)"]
+    ECS --> RDS[("RDS PostgreSQL (Private, KMS, PITR)")]
+    ECS --> S3["S3 Documents (Versioned, KMS, Private)"]
+    ECS --> SM["Secrets Manager"]
+  end

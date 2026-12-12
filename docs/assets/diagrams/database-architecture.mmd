@@ -1,0 +1,23 @@
+erDiagram
+  TENANTS ||--o{ MEMBERSHIPS : has
+  USERS ||--o{ MEMBERSHIPS : holds
+  ROLES ||--o{ MEMBERSHIPS : assigns
+  ROLES ||--o{ ROLE_PERMISSIONS : grants
+  PERMISSIONS ||--o{ ROLE_PERMISSIONS : defines
+  TENANTS ||--o{ ACCOUNTS : owns
+  ACCOUNTS ||--o{ CONTACTS : contains
+  ACCOUNTS ||--o{ OPPORTUNITIES : tracks
+  OPPORTUNITIES ||--o{ OPPORTUNITY_STAGE_HISTORY : logs
+  OPPORTUNITIES ||--o{ QUOTES : generates
+  QUOTES ||--o{ QUOTE_LINES : itemises
+  QUOTES ||--o{ ORDERS : converts_to
+  ORDERS ||--o| INVOICES : drafts
+  JOURNAL_ENTRIES ||--o{ JOURNAL_LINES : balances
+  DOCUMENTS ||--o{ DOCUMENT_VERSIONS : versions
+  DOCUMENTS ||--o{ DOCUMENT_ACL : authorises
+  DOCUMENTS ||--o{ CHUNKS : indexed_into
+  WORKFLOWS ||--o{ WORKFLOW_VERSIONS : versions
+  WORKFLOWS ||--o{ WORKFLOW_RUNS : executes
+  WORKFLOW_RUNS ||--o{ STEP_RUNS : records
+  CONVERSATIONS ||--o{ MESSAGES : contains
+  USERS ||--o{ SESSIONS : authenticates

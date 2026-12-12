@@ -1,0 +1,11 @@
+flowchart TD
+  C["Browser / API Client"] -->|"HTTPS + HttpOnly Cookie + X-CSRF-Token"| API["FastAPI Security Middleware"]
+  API --> RATE["Sliding-Window Rate Limiter"]
+  RATE --> AUTH["OIDC JWKS / Revocable Server Session"]
+  AUTH --> MEM["Verified Tenant Membership Lookup"]
+  MEM --> RLS["set_config('app.current_tenant_id', tid, true)"]
+  RLS --> DB[("PostgreSQL FORCE RLS (NOBYPASSRLS App Role)")]
+  AUTH --> POL["AI Policy & Approval Gate (R0-R3, SoD, action_hash)"]
+  WH["Signed Inbound Webhooks"] --> HMAC["Per-Tenant HMAC-SHA256 + 300s Replay Guard"]
+  HMAC --> DB
+  DB --> AUD["Append-Only audit_events (REVOKE UPDATE/DELETE)"]

@@ -1,0 +1,12 @@
+flowchart TD
+  A["Customer Enquiry / Lead"] --> B["Deduplicated CRM Lead"]
+  B --> C["Opportunity + Stage History"]
+  C --> D["Multi-Line Quote (Server Decimal Totals)"]
+  D --> E["Submit for Approval (R2 + SHA-256 action_hash)"]
+  E --> F{"Human Approval (SoD Enforced)"}
+  F -->|"Rejected / Invalidated"| G["Blocked (403/409)"]
+  F -->|"Approved"| H["Customer Acceptance + Evidence"]
+  H --> I["Idempotent Sales Order"]
+  I --> J["Idempotent Draft Invoice"]
+  J --> K["Balanced Double-Entry Journal / Reversal"]
+  K --> L["Audit Events & Transactional Outbox"]

@@ -1,0 +1,9 @@
+flowchart LR
+  UI["Presentation (Next.js App Router)"] --> MW["Middleware (Correlation ID, Security Headers, Rate Limit)"]
+  MW --> AUTH["Auth & Session Resolution (OIDC / HttpOnly Cookie / CSRF)"]
+  AUTH --> RBAC["Permission Guard (require_permission)"]
+  RBAC --> SVC["Domain Services (Strict Write Ownership)"]
+  SVC --> ORM["SQLAlchemy 2.0 + Tenant Scoping"]
+  SVC --> AUD["Audit Events + Transactional Outbox"]
+  ORM --> PG[("PostgreSQL 16 (FORCE RLS)")]
+  AUD --> PG

@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you reference NexusOS in architecture reviews or research, please cite it using this metadata."
+title: "NexusOS: AI-Native Enterprise ERP, CRM, Contact Centre and Intelligent Business Automation Platform"
+version: 0.1.0
+date-released: 2026-12-12
+repository-code: "https://github.com/AnandBinuArjun/NexusOS"
+url: "https://abarjun.online"
+authors:
+  - family-names: "Arjun"
+    given-names: "Anand Binu"
+    email: "ANANDBINUARJUN@ZOHOMAIL.EU"
+    website: "https://abarjun.online"

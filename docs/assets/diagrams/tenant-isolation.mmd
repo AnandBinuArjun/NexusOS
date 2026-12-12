@@ -1,0 +1,8 @@
+flowchart LR
+  T1["Tenant A (acme-demo)"] -->|"Verified Membership"| S1["Tx-local app.current_tenant_id = A"]
+  T2["Tenant B (globex-demo)"] -->|"Verified Membership"| S2["Tx-local app.current_tenant_id = B"]
+  S1 --> PG[("PostgreSQL FORCE RLS")]
+  S2 --> PG
+  PG --> R1["Only Tenant A Rows Visible"]
+  PG --> R2["Only Tenant B Rows Visible"]
+  EMPTY["Empty Context"] -.->|"Default Deny"| ZERO["0 Rows Returned"]

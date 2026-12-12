@@ -1,0 +1,11 @@
+flowchart LR
+  A["Document Upload"] --> B["Quarantine"]
+  B --> C["Malware Scan (EICAR/PE marker; AV daemon target)"]
+  C --> D["Text Extraction (TXT/MD/CSV/HTML; PDF/DOCX optional)"]
+  D --> E["Classification & PII Redaction Helper"]
+  E --> F["Page-Aware Chunking"]
+  F --> G["Index with tenant_id + acl_version"]
+  G --> H["ACL Pre-Filtered Retrieval (tenant + role + status='indexed')"]
+  H --> I["Hybrid RRF Helper (pgvector cosine target)"]
+  I --> J["Injection Scan & Grounded Synthesis"]
+  J --> K["Citations (doc/version/page) or Abstain"]

@@ -1,0 +1,16 @@
+flowchart TD
+  A["User Request"] --> B["Authentication (Cookie / Bearer)"]
+  B --> C["Permission Validation (RBAC)"]
+  C --> D["AI Gateway & Provider Registry"]
+  D --> E["ACL Pre-Filtered Knowledge Retrieval"]
+  E --> F["Model Adapter (local fallback / Bedrock / OpenAI / Anthropic / Ollama)"]
+  F --> G["Prompt-Injection & Grounding Check"]
+  G --> H{"Action Tool Proposed?"}
+  H -->|"No"| I["Grounded Response + Citations or Abstain"]
+  H -->|"Yes"| J["Deterministic Policy & Tool Executor"]
+  J --> K{"Risk Tier R2 / R3?"}
+  K -->|"Yes"| L["Blocked Pending Human Approval (409)"]
+  K -->|"No (R0 / R1 Allowlisted)"| M["Allowed Tool Record"]
+  I --> O["Audit Event & AgentRun Record"]
+  L --> O
+  M --> O

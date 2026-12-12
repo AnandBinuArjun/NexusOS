@@ -1,0 +1,16 @@
+flowchart TD
+  U["Enterprise Users (Web / API / Webhooks)"] --> WEB["Next.js 15 Frontend (apps/web)"]
+  U --> API["FastAPI Modular Monolith (services/api)"]
+  WEB -->|"HttpOnly Cookie + X-CSRF-Token"| API
+  API --> AUTH["OIDC / Session Auth + RBAC"]
+  AUTH --> DOM["Domain Modules (CRM, Sales, Finance, Support, Inventory, Compliance)"]
+  AUTH --> AI["AI Gateway & Multi-Provider Registry"]
+  AI --> POL["Deterministic Policy & Tool Executor (R0-R3)"]
+  POL --> DOM
+  DOM --> DB[("PostgreSQL 16 + pgvector (FORCE RLS)")]
+  DOM --> OUT["Transactional Outbox & Immutable Audit"]
+  OUT -.->|"Phase 3 live worker target"| TMP["Temporal Worker (services/worker)"]
+  AI --> RAG["RAG Pipeline (Quarantine, ACL Pre-Filter, Hybrid RRF)"]
+  RAG --> DB
+  API --> RED[("Redis 7 (Compose target)")]
+  API --> S3[("MinIO / S3 (Compose target)")]
