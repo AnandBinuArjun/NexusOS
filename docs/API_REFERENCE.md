@@ -3,7 +3,7 @@
 > Auto-generated from [`packages/contracts/openapi.json`](../packages/contracts/openapi.json) using `scripts/generate_api_reference.py`. **Never edit manually.**
 
 - **Base URL (local):** `http://localhost:8000`
-- **Total Operations:** `75`
+- **Total Operations:** `77`
 - **Error Format:** RFC 9457 (`application/problem+json`) with `correlation_id`
 - **Auth:** `HttpOnly` cookie (`nexusos_session`) + `X-CSRF-Token` on mutations, **or** `Authorization: Bearer <token>`
 - **Concurrency & Idempotency:** `Idempotency-Key` on create actions; `If-Match: "<version>"` on updates
@@ -104,6 +104,8 @@ curl -s http://localhost:8000/api/v1/auth/me \
 | `POST` | `/api/v1/auth/dev-token` | Issue Dev Token |
 | `POST` | `/api/v1/auth/logout` | Logout |
 | `GET` | `/api/v1/auth/me` | Get Me |
+| `GET` | `/api/v1/auth/oidc/callback` | Oidc Callback |
+| `GET` | `/api/v1/auth/oidc/login` | Oidc Login |
 | `GET` | `/api/v1/roles` | List Roles Matrix |
 | `GET` | `/api/v1/tenants` | List My Tenants |
 | `GET` | `/api/v1/tenants/current/members` | List Current Tenant Members |

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Cookie, Depends, Response
+from fastapi import APIRouter, Cookie, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,6 +16,8 @@ from app.core.auth import (
     require_permission,
     revoke_server_session,
 )
+from app.core.oidc_pkce import build_oidc_authorization_request, verify_oidc_state
+from app.core.ssrf import build_safe_http_client, validate_outbound_url
 from app.core.config import get_settings
 from app.core.errors import ProblemError
 from app.db.base import get_db
@@ -163,6 +165,136 @@ def issue_dev_token(body: DevTokenRequest, response: Response, db: Session = Dep
         full_name=user.full_name,
         tenants=[{"id": t.id, "slug": t.slug, "name": t.name, "role_code": r.code} for t, r in memberships],
     )
+
+
+OIDC_PKCE_COOKIE_NAME = "nexusos_oidc_pkce"
+
+
+@router.get("/auth/oidc/login")
+def oidc_login(response: Response) -> dict[str, str]:
+    """Start OIDC Authorization Code + PKCE (S256) flow with transient HttpOnly cookies."""
+    settings = get_settings()
+    if not settings.oidc_authorization_endpoint or not settings.oidc_client_id or not settings.oidc_redirect_uri:
+        raise ProblemError(
+            status=503,
+            title="OIDC Not Configured",
+            detail="OIDC_AUTHORIZATION_ENDPOINT, OIDC_CLIENT_ID, and OIDC_REDIRECT_URI must be configured.",
+            error_type="https://nexusos.invalid/problems/oidc-not-configured",
+        )
+    req = build_oidc_authorization_request(
+        authorization_endpoint=settings.oidc_authorization_endpoint,
+        client_id=settings.oidc_client_id,
+        redirect_uri=settings.oidc_redirect_uri,
+    )
+    response.set_cookie(
+        key=OIDC_PKCE_COOKIE_NAME,
+        value=f"{req.state}:{req.nonce}:{req.code_verifier}",
+        httponly=True,
+        samesite="lax",
+        secure=settings.environment == "production",
+        max_age=300,
+        path="/api/v1/auth/oidc",
+    )
+    return {"authorization_url": req.authorization_url, "state": req.state}
+
+
+@router.get("/auth/oidc/callback")
+def oidc_callback(
+    response: Response,
+    code: str = Query(..., min_length=1),
+    state: str = Query(..., min_length=1),
+    pkce_cookie: str | None = Cookie(default=None, alias=OIDC_PKCE_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    """Complete OIDC PKCE callback: verify state, exchange code safely, and create session."""
+    settings = get_settings()
+    # Always clear transient PKCE cookie immediately to prevent replay.
+    response.delete_cookie(key=OIDC_PKCE_COOKIE_NAME, path="/api/v1/auth/oidc")
+
+    if not pkce_cookie or pkce_cookie.count(":") != 2:
+        raise ProblemError(
+            status=401,
+            title="Missing PKCE Transaction",
+            detail="OIDC authentication transaction cookie is missing or expired.",
+            error_type="https://nexusos.invalid/problems/oidc-pkce-missing",
+        )
+    expected_state, expected_nonce, code_verifier = pkce_cookie.split(":", 2)
+    if not verify_oidc_state(expected_state, state):
+        raise ProblemError(
+            status=403,
+            title="Invalid OIDC State",
+            detail="OIDC state verification failed (possible CSRF or replay).",
+            error_type="https://nexusos.invalid/problems/oidc-state-invalid",
+        )
+    if not settings.oidc_token_endpoint or not settings.oidc_client_id or not settings.oidc_redirect_uri:
+        raise ProblemError(
+            status=503,
+            title="OIDC Token Endpoint Not Configured",
+            detail="OIDC_TOKEN_ENDPOINT, OIDC_CLIENT_ID, and OIDC_REDIRECT_URI must be configured.",
+        )
+    try:
+        token_url = validate_outbound_url(settings.oidc_token_endpoint, resolve_dns=settings.environment == "production")
+    except ValueError as exc:
+        raise ProblemError(status=400, title="Invalid OIDC Token Endpoint", detail=str(exc)) from exc
+
+    with build_safe_http_client(timeout_seconds=10.0) as client:
+        token_resp = client.post(
+            token_url,
+            data={
+                "grant_type": "authorization_code",
+                "code": code,
+                "redirect_uri": settings.oidc_redirect_uri,
+                "client_id": settings.oidc_client_id,
+                "code_verifier": code_verifier,
+            },
+        )
+    if token_resp.status_code != 200:
+        raise ProblemError(
+            status=401,
+            title="OIDC Code Exchange Failed",
+            detail="Identity provider rejected the authorization code exchange.",
+        )
+
+    id_token = token_resp.json().get("id_token")
+    if not id_token:
+        raise ProblemError(status=401, title="OIDC Missing ID Token", detail="Token response lacked 'id_token'.")
+
+    from app.core.auth import decode_bearer_token
+
+    claims = decode_bearer_token(f"Bearer {id_token}")
+    if expected_nonce and not verify_oidc_state(expected_nonce, str(claims.get("nonce") or "")):
+        raise ProblemError(
+            status=401,
+            title="Invalid OIDC Nonce",
+            detail="ID token nonce does not match the authentication transaction.",
+            error_type="https://nexusos.invalid/problems/oidc-nonce-invalid",
+        )
+    subject = str(claims.get("sub") or "")
+    if not subject:
+        raise ProblemError(status=401, title="OIDC Invalid Subject", detail="ID token lacked 'sub' claim.")
+    user = db.execute(select(User).where(User.oidc_subject == subject, User.status == "active")).scalar_one_or_none()
+    if user is None:
+        raise ProblemError(status=403, title="User Not Provisioned", detail="Verified OIDC user has no active NexusOS account.")
+    memberships = db.execute(
+        select(Tenant)
+        .join(Membership, Membership.tenant_id == Tenant.id)
+        .where(Membership.user_id == user.id, Membership.status == "active", Tenant.status == "active")
+        .order_by(Tenant.slug.asc())
+    ).scalars().all()
+    if not memberships:
+        raise ProblemError(status=403, title="No Active Tenant Membership", detail="User has no active tenant memberships.")
+
+    raw_session, raw_csrf, _sess = create_server_session(
+        db,
+        user_id=user.id,
+        active_tenant_id=memberships[0].id,
+        auth_method="oidc",
+    )
+    db.commit()
+    is_secure = settings.environment == "production"
+    response.set_cookie(key=SESSION_COOKIE_NAME, value=raw_session, httponly=True, samesite="lax", secure=is_secure, max_age=7200, path="/")
+    response.set_cookie(key=CSRF_COOKIE_NAME, value=raw_csrf, httponly=False, samesite="lax", secure=is_secure, max_age=7200, path="/")
+    return {"status": "authenticated", "tenant_slug": memberships[0].slug}
 
 
 @router.post("/auth/logout")

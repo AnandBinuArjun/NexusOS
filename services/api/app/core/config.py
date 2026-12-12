@@ -28,6 +28,10 @@ class Settings(BaseSettings):
     oidc_issuer: str = ""
     oidc_audience: str = "nexusos-api"
     oidc_jwks_url: str = ""
+    oidc_authorization_endpoint: str = ""
+    oidc_token_endpoint: str = ""
+    oidc_client_id: str = ""
+    oidc_redirect_uri: str = ""
 
     cors_allowed_origins: str = "http://localhost:3000"
 
