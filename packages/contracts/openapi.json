@@ -686,6 +686,11 @@
           "oidc_configured": {
             "title": "Oidc Configured",
             "type": "boolean"
+          },
+          "registration_mode": {
+            "default": "open",
+            "title": "Registration Mode",
+            "type": "string"
           }
         },
         "required": [
@@ -1772,6 +1777,11 @@
       },
       "InvitationCreateResponse": {
         "properties": {
+          "delivery_status": {
+            "default": "manual_only",
+            "title": "Delivery Status",
+            "type": "string"
+          },
           "email": {
             "title": "Email",
             "type": "string"

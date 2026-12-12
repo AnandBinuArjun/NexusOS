@@ -39,6 +39,16 @@ class Settings(BaseSettings):
     oidc_allow_jit_provisioning: bool = True
 
     cors_allowed_origins: str = "http://localhost:3000"
+    public_app_url: str = "http://localhost:3000"
+
+    # Public Beta Controls
+    registration_mode: Literal["open", "invite_only", "closed"] = "open"
+    max_workspaces_per_user: int = Field(default=5, ge=1, le=100)
+
+    # Transactional Email (fail-closed 'disabled' unless explicitly authorised)
+    email_provider: Literal["disabled", "sandbox", "resend"] = "sandbox"
+    email_api_key: str = ""
+    email_from_address: str = ""
 
     @model_validator(mode="after")
     def validate_production_guards(self) -> Settings:
@@ -50,10 +60,28 @@ class Settings(BaseSettings):
             raise ValueError(
                 "SECURITY VIOLATION: SQLite is prohibited in production; configure PostgreSQL with RLS."
             )
-        if self.environment == "production" and (not self.oidc_issuer or not self.oidc_jwks_url):
-            raise ValueError(
-                "OIDC_ISSUER and OIDC_JWKS_URL must be configured when ENVIRONMENT=production."
-            )
+        if self.environment == "production":
+            required_oidc = {
+                "OIDC_ISSUER": self.oidc_issuer,
+                "OIDC_JWKS_URL": self.oidc_jwks_url,
+                "OIDC_AUTHORIZATION_ENDPOINT": self.oidc_authorization_endpoint,
+                "OIDC_TOKEN_ENDPOINT": self.oidc_token_endpoint,
+                "OIDC_REDIRECT_URI": self.oidc_redirect_uri,
+            }
+            missing = [k for k, v in required_oidc.items() if not v]
+            if missing:
+                raise ValueError(
+                    f"Missing required production OIDC settings: {', '.join(missing)}."
+                )
+            non_https = [k for k, v in required_oidc.items() if not v.startswith("https://")]
+            if non_https:
+                raise ValueError(
+                    f"SECURITY VIOLATION: Production OIDC endpoints must use HTTPS: {', '.join(non_https)}."
+                )
+            if not self.oidc_client_id:
+                raise ValueError("OIDC_CLIENT_ID must be configured when ENVIRONMENT=production.")
+            if "*" in self.cors_origins_list:
+                raise ValueError("SECURITY VIOLATION: Wildcard CORS origin '*' is prohibited in production.")
         return self
 
     @property

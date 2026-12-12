@@ -12,9 +12,11 @@ from sqlalchemy.orm import Session
 
 from app.audit.service import record_audit_and_outbox
 from app.core.auth import Principal, get_current_user, require_permission, revoke_user_tenant_sessions
+from app.core.config import get_settings
 from app.core.errors import ProblemError
 from app.db.base import get_db, set_tenant_context
 from app.db.models import Membership, Role, Tenant, TenantInvitation, User, Workflow, WorkflowVersion
+from app.integrations.email import render_invitation_email, send_transactional_email
 
 router = APIRouter(tags=["Onboarding & Invitations"])
 
@@ -71,6 +73,7 @@ class InvitationCreateResponse(BaseModel):
     expires_at: datetime
     # Returned ONCE on creation; only SHA-256 hash is persisted in DB.
     invitation_token: str
+    delivery_status: str = "manual_only"
 
 
 class InvitationAcceptRequest(BaseModel):
@@ -98,6 +101,20 @@ def create_workspace(
             status=422,
             title="Invalid Workspace Slug",
             detail="Slug must be 4-64 lowercase alphanumeric characters or hyphens.",
+        )
+
+    settings = get_settings()
+    active_count = len(
+        db.execute(
+            select(Membership.id).where(Membership.user_id == user.id, Membership.status == "active")
+        ).scalars().all()
+    )
+    if active_count >= settings.max_workspaces_per_user:
+        raise ProblemError(
+            status=429,
+            title="Workspace Quota Exceeded",
+            detail=f"Account has reached the maximum of {settings.max_workspaces_per_user} active workspaces.",
+            error_type="https://nexusos.invalid/problems/workspace-quota-exceeded",
         )
 
     existing = db.execute(select(Tenant.id).where(Tenant.slug == slug)).scalar_one_or_none()
@@ -210,6 +227,21 @@ def create_invitation(
         outbox_payload={"invitation_id": inv.id, "role_code": inv.role_code},
     )
     db.commit()
+    settings = get_settings()
+    invite_url = f"{settings.public_app_url.rstrip('/')}/signup?invite={raw_token}"
+    subject, text_body, html_body = render_invitation_email(
+        workspace_name=principal.tenant_name,
+        role_code=inv.role_code,
+        invite_url=invite_url,
+        expires_days=body.expires_days,
+    )
+    delivery = send_transactional_email(
+        to_email=inv.email,
+        subject=subject,
+        text_body=text_body,
+        html_body=html_body,
+        event_tag="workspace_invitation",
+    )
     return InvitationCreateResponse(
         id=inv.id,
         email=inv.email,
@@ -217,6 +249,7 @@ def create_invitation(
         status=inv.status,
         expires_at=inv.expires_at,
         invitation_token=raw_token,
+        delivery_status=delivery.status,
     )
 
 

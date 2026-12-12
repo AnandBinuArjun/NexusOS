@@ -179,6 +179,7 @@ class AuthConfigResponse(BaseModel):
     dev_auth_enabled: bool
     mfa_required: bool
     jit_provisioning_enabled: bool
+    registration_mode: str = "open"
 
 
 class SwitchTenantRequest(BaseModel):
@@ -210,6 +211,7 @@ def get_auth_config() -> AuthConfigResponse:
         dev_auth_enabled=dev_auth_enabled,
         mfa_required=settings.oidc_require_mfa,
         jit_provisioning_enabled=settings.oidc_allow_jit_provisioning,
+        registration_mode=settings.registration_mode,
     )
 
 
@@ -337,6 +339,13 @@ def oidc_callback(
 
     user = db.execute(select(User).where(User.oidc_subject == subject)).scalar_one_or_none()
     if user is None:
+        if settings.registration_mode == "closed":
+            raise ProblemError(
+                status=403,
+                title="Registration Closed",
+                detail="New user registration is temporarily closed.",
+                error_type="https://nexusos.invalid/problems/registration-closed",
+            )
         if not settings.oidc_allow_jit_provisioning:
             raise ProblemError(
                 status=403,
