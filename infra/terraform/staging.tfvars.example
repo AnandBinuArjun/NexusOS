@@ -1,0 +1,5 @@
+# Copy to staging.tfvars (do NOT commit real values or secrets).
+environment        = "staging"
+aws_region         = "eu-west-2"
+vpc_cidr           = "10.40.0.0/16"
+db_master_username = "nexusos_migrator"
