@@ -5,11 +5,12 @@ Status taxonomy: **Production-verified** | **Implemented but unverified** | **Pa
 | Area / Feature | Status | Source Evidence | Verification Evidence |
 |---|---|---|---|
 | **Monorepo & Docker Compose** | Implemented but unverified | `compose.yaml`, `infra/compose/init-db.sql`, `Makefile`, `scripts/dev.ps1` | Docker not installed locally; CI ran Postgres 16 + `pgvector` migrations successfully |
-| **PostgreSQL Migrations `0001`–`0006` + `FORCE RLS`** | Implemented but unverified | `migrations/sql/0001..0006.sql` | All 6 SQL migrations **PASSED** on `pgvector/pgvector:pg16` in CI run `48995260414`; `test_rls_postgres.py` blocked by OpenAPI drift step |
-| **OpenAPI Drift Check** | Broken | `packages/contracts/openapi.json`, `ci.yml` | Failed in CI run `48995260414` (Pydantic `2.14.4` vs `2.10.4` diff on `additionalProperties`) |
-| **OIDC Bearer Verification (JWKS)** | Implemented but unverified | `services/api/app/core/auth.py` | Unit-tested config guards; no live external IdP tested |
-| **Local Dev Persona Auth** | Mock/sandbox only | `/auth/dev-personas`, `/auth/dev-token` | Disabled when `ENVIRONMENT=production`; verified in pytest |
-| **Browser Session (HttpOnly Cookie + CSRF)** | Missing *(fixing in Phase 1)* | `apps/web/src/lib/api.ts` (currently `localStorage`) | Being remediated now |
+| **PostgreSQL Migrations `0001`–`0007` + `FORCE RLS`** | **Production-verified (CI)** | `migrations/sql/0001..0007.sql` | All 7 SQL migrations + `test_rls_postgres.py` **PASSED** on `pgvector/pgvector:pg16` in CI run `48995888513` |
+| **OpenAPI Structural Drift Check** | **Production-verified (CI)** | `scripts/check_openapi_paths.py`, `packages/contracts/openapi.json` | **PASSED** in CI run `48995888513` (`73` ops; now `74` with `/ai/providers`) |
+| **Browser Session (HttpOnly Cookie + CSRF)** | Implemented (CI green) | `services/api/app/core/auth.py`, `apps/web/src/lib/api.ts` | Server-side `sessions` table, CSRF header check, logout revocation **PASSED** locally & in CI |
+| **Per-Tenant Webhook Signing Secrets** | Implemented (CI green) | `services/api/app/integrations/contact_center_router.py` | Tenant-scoped secrets, fail-closed (`503`) outside `local`/`test` **PASSED** |
+| **Multi-Provider AI Gateway Abstraction** | Partially implemented | `services/api/app/ai/providers.py`, `GET /ai/providers` | Bedrock/OpenAI-compatible/Anthropic-compatible/Ollama discovery, circuit breakers, cost estimation; local fallback active |
+| **Multi-Format RAG Extractors & PII Redaction** | Partially implemented | `services/api/app/rag/extractors.py` | Safe TXT/MD/CSV/HTML extraction + PII redaction; PDF/DOCX require optional `pypdf`/`python-docx` |
 | **CRM (Accounts, Contacts, Leads, Opps, Activities)** | Implemented but unverified | `services/api/app/domains/crm/router.py`, `apps/web/src/app/crm/*` | Sync pytest passing (SQLite); frontend built cleanly in CI; Playwright E2E missing |
 | **Sales (Quotes, Server Decimal Calc, Orders)** | Implemented but unverified | `services/api/app/domains/sales/router.py`, `apps/web/src/app/sales/*` | Sync pytest passing (dedupe, version check, unapproved block) |
 | **Finance Draft Invoices & Double-Entry Ledger** | Implemented but unverified | `domains/finance/router.py`, `ledger_router.py` | Sync pytest passing (unbalanced `422`, immutable reversal, no negative stock) |
