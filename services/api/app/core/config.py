@@ -31,7 +31,12 @@ class Settings(BaseSettings):
     oidc_authorization_endpoint: str = ""
     oidc_token_endpoint: str = ""
     oidc_client_id: str = ""
+    oidc_client_secret: str = ""
     oidc_redirect_uri: str = ""
+    oidc_acr_values: str = ""
+    oidc_require_email_verified: bool = True
+    oidc_require_mfa: bool = False
+    oidc_allow_jit_provisioning: bool = True
 
     cors_allowed_origins: str = "http://localhost:3000"
 

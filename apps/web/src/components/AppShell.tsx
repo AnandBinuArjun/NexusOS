@@ -91,7 +91,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       });
   }, [router]);
 
-  const handleTenantChange = (slug: string) => {
+  const handleTenantChange = async (slug: string) => {
+    try {
+      await apiFetch("/auth/switch-tenant", {
+        method: "POST",
+        body: JSON.stringify({ tenant_slug: slug }),
+      });
+    } catch {
+      // Fall back to header switch only if backend rejects or is unreachable; /auth/me will enforce membership.
+    }
     setActiveTenant(slug);
     window.location.reload();
   };

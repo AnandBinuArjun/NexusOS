@@ -23,6 +23,7 @@ from app.domains.finance.ledger_router import router as ledger_router
 from app.domains.finance.router import router as finance_router
 from app.domains.identity.router import router as identity_router
 from app.domains.inventory.router import router as inventory_router
+from app.domains.onboarding.router import router as onboarding_router
 from app.domains.projects.router import router as projects_hr_router
 from app.domains.reports.router import router as reports_router
 from app.domains.sales.router import router as sales_router
@@ -69,18 +70,35 @@ def create_app() -> FastAPI:
     rate_limiter: RedisRateLimiter | SlidingWindowRateLimiter = SlidingWindowRateLimiter(
         max_requests=240, window_seconds=60
     )
+    auth_rate_limiter: RedisRateLimiter | SlidingWindowRateLimiter = SlidingWindowRateLimiter(
+        max_requests=30, window_seconds=60
+    )
     if redis_url:
         try:
             import redis as redis_pkg  # type: ignore[import-not-found]
 
+            redis_client = redis_pkg.from_url(redis_url, socket_timeout=1.0)
             rate_limiter = RedisRateLimiter(
-                redis_pkg.from_url(redis_url, socket_timeout=1.0),
+                redis_client,
                 max_requests=240,
                 window_seconds=60,
+            )
+            auth_rate_limiter = RedisRateLimiter(
+                redis_client,
+                max_requests=30,
+                window_seconds=60,
+                prefix="nexusos:rl:auth:",
             )
             logger.info("Configured Redis-backed distributed rate limiter.")
         except Exception as exc:
             logger.warning("Redis client unavailable (%s); using in-process sliding-window rate limiter.", exc)
+
+    sensitive_prefixes = (
+        "/api/v1/auth/oidc",
+        "/api/v1/auth/dev-token",
+        "/api/v1/onboarding/workspaces",
+        "/api/v1/invitations",
+    )
 
     @app.middleware("http")
     async def correlation_and_logging_middleware(request: Request, call_next):
@@ -89,7 +107,8 @@ def create_app() -> FastAPI:
         if request.url.path not in {"/healthz", "/readyz"} and settings.environment != "test":
             client_ip = request.client.host if request.client else "unknown"
             # Key by client IP (never unverified X-Tenant-Id header, which clients could rotate to evade quotas).
-            allowed, retry_after = rate_limiter.allow(f"ip:{client_ip}")
+            limiter = auth_rate_limiter if request.url.path.startswith(sensitive_prefixes) else rate_limiter
+            allowed, retry_after = limiter.allow(f"ip:{client_ip}")
             if not allowed:
                 resp = problem_response(
                     request,
@@ -152,6 +171,7 @@ def create_app() -> FastAPI:
     app.include_router(finance_router, prefix="/api/v1")
     app.include_router(ledger_router, prefix="/api/v1")
     app.include_router(inventory_router, prefix="/api/v1")
+    app.include_router(onboarding_router, prefix="/api/v1")
     app.include_router(projects_hr_router, prefix="/api/v1")
     app.include_router(approvals_router, prefix="/api/v1")
     app.include_router(workflows_router, prefix="/api/v1")

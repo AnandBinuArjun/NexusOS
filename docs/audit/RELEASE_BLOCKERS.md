@@ -12,12 +12,12 @@
 | 1 | Complete CI pipeline green (lint, migrations `0001`–`0008`, RLS, AI eval, OpenAPI, Next.js build) | **PASS** | `NexusOS CI` `49000676631` (59s); `Documentation Checks` `49000676556` (16s) |
 | 2 | Zero unaccepted critical npm/pip vulnerabilities | **PARTIAL** | `CVE-2025-66478` resolved via `next@15.5.29` (0 critical); 4 remaining npm advisories (2 low, 1 moderate, 1 high) & `pip-audit` artifact require triage |
 | 3 | Real PostgreSQL `FORCE RLS` & migration checksum/idempotency tests | **PASS** | Verified in CI `49000676631` via `scripts/apply_migrations.py` + `test_rls_postgres.py` |
-| 4 | Production OIDC/MFA login verified against real IdP | **BLOCKED** | PKCE endpoints (`login`/`callback`) implemented & unit-tested; no live IdP configured |
+| 4 | Production OIDC/MFA login verified against real IdP | **BLOCKED** | PKCE login/callback + JIT provisioning (`email_verified`, no silent email linking), optional MFA (`amr`/`acr`), `/signup`, `/auth/callback`, `/auth/config`, sessions & account lifecycle implemented & unit-tested; no live external IdP configured/tested yet |
 | 5 | Full staging deployment (Docker/AWS) + smoke tests | **BLOCKED** | Terraform is reference skeleton only (`NOT APPLIED`); local `docker` absent |
 | 6 | Live Temporal worker crash-recovery proof | **NOT IMPLEMENTED** | Workflow contract & DAG validator ready; live worker process pending |
 | 7 | Live `pgvector` embeddings + S3/MinIO uploads + ClamAV scanning | **PARTIAL** | Extractors, PII redaction, RRF helpers & ACL pre-filter exist; live vector/S3/AV pipeline pending |
 | 8 | Live external LLM provider calls (Bedrock/OpenAI/Anthropic/Ollama) | **PARTIAL** | Provider registry & circuit breakers ready; `local-extractive-grounded-v1` fallback active |
-| 9 | Full Playwright browser E2E regression in CI | **PARTIAL** | 15 real screenshots captured locally; `tests/e2e/smoke.spec.ts` not yet run in CI |
+| 9 | Full Playwright browser E2E regression in CI | **PARTIAL** | `tests/e2e/smoke.spec.ts` and `tests/e2e/onboarding.spec.ts` added; not yet executed in CI |
 | 10 | Timed backup & restore drill measuring actual RPO/RTO | **NOT TESTED** | Runbook documented at `docs/runbooks/BACKUP_AND_RESTORE.md` |
 | 11 | Formal legal/DPO, accounting/tax & external pen-test sign-off | **BLOCKED** | Requires qualified external review before enterprise customer data |
 | 12 | Repository `LICENSE` file decision | **BLOCKED** | Owner must choose licence (all rights reserved until assigned) |

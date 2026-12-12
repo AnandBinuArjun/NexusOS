@@ -32,7 +32,7 @@ def create_server_session(
     db: Session,
     *,
     user_id: str,
-    active_tenant_id: str,
+    active_tenant_id: str | None = None,
     auth_method: str = "oidc",
     ttl_minutes: int = 120,
 ) -> tuple[str, str, UserSession]:
@@ -63,6 +63,32 @@ def revoke_server_session(db: Session, raw_session_token: str | None) -> bool:
     sess.revoked_at = datetime.now(timezone.utc)
     db.commit()
     return True
+
+
+def revoke_all_user_sessions(db: Session, user_id: str) -> int:
+    rows = db.execute(
+        select(UserSession).where(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
+    ).scalars().all()
+    now = datetime.now(timezone.utc)
+    for row in rows:
+        row.revoked_at = now
+    db.flush()
+    return len(rows)
+
+
+def revoke_user_tenant_sessions(db: Session, user_id: str, tenant_id: str) -> int:
+    rows = db.execute(
+        select(UserSession).where(
+            UserSession.user_id == user_id,
+            UserSession.active_tenant_id == tenant_id,
+            UserSession.revoked_at.is_(None),
+        )
+    ).scalars().all()
+    now = datetime.now(timezone.utc)
+    for row in rows:
+        row.revoked_at = now
+    db.flush()
+    return len(rows)
 
 
 @dataclass(frozen=True)
