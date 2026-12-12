@@ -1,11 +1,21 @@
 from __future__ import annotations
 
+from fastapi import APIRouter, Cookie, Depends, Response
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.auth import Principal, create_local_dev_token, get_current_user, get_principal, require_permission
+from app.core.auth import (
+    CSRF_COOKIE_NAME,
+    SESSION_COOKIE_NAME,
+    Principal,
+    create_local_dev_token,
+    create_server_session,
+    get_current_user,
+    get_principal,
+    require_permission,
+    revoke_server_session,
+)
 from app.core.config import get_settings
 from app.core.errors import ProblemError
 from app.db.base import get_db
@@ -95,8 +105,8 @@ def list_dev_personas(db: Session = Depends(get_db)) -> dict:
 
 
 @router.post("/auth/dev-token", response_model=DevTokenResponse)
-def issue_dev_token(body: DevTokenRequest, db: Session = Depends(get_db)) -> DevTokenResponse:
-    """Issue a signed dev JWT for a synthetic seeded user. Refused outside local/test."""
+def issue_dev_token(body: DevTokenRequest, response: Response, db: Session = Depends(get_db)) -> DevTokenResponse:
+    """Issue a revocable HttpOnly cookie session + dev JWT strictly for local/test mode."""
     settings = get_settings()
     if settings.environment not in {"local", "test"} or not settings.allow_local_dev_auth:
         raise ProblemError(
@@ -114,6 +124,37 @@ def issue_dev_token(body: DevTokenRequest, db: Session = Depends(get_db)) -> Dev
         .where(Membership.user_id == user.id, Membership.status == "active")
         .order_by(Tenant.slug.asc())
     ).all()
+    if not memberships:
+        raise ProblemError(status=403, title="Forbidden", detail="User has no active tenant memberships.")
+    default_tenant = memberships[0][0]
+    raw_session, raw_csrf, _sess = create_server_session(
+        db,
+        user_id=user.id,
+        active_tenant_id=default_tenant.id,
+        auth_method="local_dev",
+    )
+    db.commit()
+
+    is_secure = settings.environment == "production"
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=raw_session,
+        httponly=True,
+        samesite="lax",
+        secure=is_secure,
+        max_age=7200,
+        path="/",
+    )
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=raw_csrf,
+        httponly=False,
+        samesite="lax",
+        secure=is_secure,
+        max_age=7200,
+        path="/",
+    )
+
     token = create_local_dev_token(oidc_subject=user.oidc_subject, email=user.email)
     return DevTokenResponse(
         access_token=token,
@@ -122,6 +163,19 @@ def issue_dev_token(body: DevTokenRequest, db: Session = Depends(get_db)) -> Dev
         full_name=user.full_name,
         tenants=[{"id": t.id, "slug": t.slug, "name": t.name, "role_code": r.code} for t, r in memberships],
     )
+
+
+@router.post("/auth/logout")
+def logout(
+    response: Response,
+    session_cookie: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    db: Session = Depends(get_db),
+) -> dict[str, bool]:
+    """Revoke server-side session and clear HttpOnly session/CSRF cookies."""
+    revoked = revoke_server_session(db, session_cookie)
+    response.delete_cookie(key=SESSION_COOKIE_NAME, path="/")
+    response.delete_cookie(key=CSRF_COOKIE_NAME, path="/")
+    return {"revoked": revoked}
 
 
 @router.get("/auth/me", response_model=MeResponse)

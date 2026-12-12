@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { API_BASE, setSession } from "@/lib/api";
+import { API_BASE, setActiveTenant } from "@/lib/api";
 
 interface Persona {
   email: string;
@@ -43,14 +43,15 @@ export default function LoginPage() {
       const res = await fetch(`${API_BASE}/auth/dev-token`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ email: persona.email }),
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         throw new Error(body.detail || "Sign-in failed.");
       }
-      const data = await res.json();
-      setSession(data.access_token, persona.tenant_slug);
+      await res.json();
+      setActiveTenant(persona.tenant_slug);
       router.push("/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed.");

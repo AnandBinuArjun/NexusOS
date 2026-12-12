@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   backend:
-    name: API Lint, Typecheck, Migrations, RLS & Tests
+    name: API Lint, Migrations, RLS, AI Eval & Tests
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -52,7 +52,7 @@ jobs:
         run: python -m pip install -r services/api/requirements.txt -r services/api/requirements-dev.txt
       - name: Ruff lint
         run: ruff check services/api tests scripts
-      - name: Initialize DB roles & run SQL migrations
+      - name: Initialize DB roles & run ALL SQL migrations (0001-0007)
         env:
           PGPASSWORD: ci_pg_superuser_pw
         run: |
@@ -61,14 +61,18 @@ jobs:
             echo "Applying $f"
             PGPASSWORD=change_me_local_mig_pw psql -v ON_ERROR_STOP=1 -h localhost -U nexusos_migrator -d nexusos -f "$f"
           done
-      - name: Verify OpenAPI contract has no drift
-        run: |
-          python scripts/export_openapi.py
-          git diff --exit-code packages/contracts/openapi.json
-      - name: Run unit, integration & security tests (including Postgres RLS)
-        run: pytest tests/unit tests/integration tests/security -v
-      - name: Dependency audit (informational until pinned baseline triage)
-        run: pip-audit -r services/api/requirements.txt || true
+      - name: Verify OpenAPI contract paths & schemas
+        run: python scripts/check_openapi_paths.py
+      - name: Run unit, integration, security, Postgres RLS & AI eval tests
+        run: pytest tests/unit tests/integration tests/security tests/ai_eval -v
+      - name: Generate dependency audit report
+        run: pip-audit -r services/api/requirements.txt --format json --output pip-audit-report.json || true
+      - name: Upload audit report artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pip-audit-report
+          path: pip-audit-report.json
 
   frontend:
     name: Web Lint, Typecheck & Build

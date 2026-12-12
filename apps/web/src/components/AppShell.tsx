@@ -25,9 +25,8 @@ import {
 } from "lucide-react";
 import {
   apiFetch,
-  clearSession,
   ENV_LABEL,
-  getStoredToken,
+  logoutSession,
   setActiveTenant,
 } from "@/lib/api";
 
@@ -81,14 +80,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null);
 
   useEffect(() => {
-    const token = getStoredToken();
-    if (!token) {
-      router.replace("/login");
-      return;
-    }
     apiFetch<MePayload>("/auth/me")
       .then(setMe)
       .catch((err) => {
+        if (err?.status === 401) {
+          router.replace("/login");
+          return;
+        }
         setAuthError(err?.message || "Session expired or unauthorized.");
       });
   }, [router]);
@@ -98,8 +96,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     window.location.reload();
   };
 
-  const handleSignOut = () => {
-    clearSession();
+  const handleSignOut = async () => {
+    await logoutSession();
     router.push("/login");
   };
 

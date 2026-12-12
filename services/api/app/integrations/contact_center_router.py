@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import os
 import time
 import uuid
 from datetime import datetime
@@ -15,14 +16,34 @@ from sqlalchemy.orm import Session
 
 from app.audit.service import record_audit_and_outbox
 from app.core.auth import Principal, require_permission
+from app.core.config import get_settings
 from app.core.errors import ProblemError
 from app.db.base import get_db
 from app.db.models import Conversation, IntegrationConnection, Message, WebhookReceipt
 
 router = APIRouter(tags=["Contact Centre & Integrations"])
 
-MOCK_WEBHOOK_SIGNING_SECRET = "local-dev-mock-webhook-secret-change-in-prod"
+# Local/test fallback ONLY. Production requires per-tenant secrets in environment/Secrets Manager.
+DEV_FALLBACK_WEBHOOK_SECRET_PREFIX = "local-dev-only-webhook-secret"
 MAX_WEBHOOK_AGE_SECONDS = 300
+
+
+def resolve_webhook_secret(tenant_id: str, provider: str) -> str:
+    """Resolve a per-tenant webhook signing secret. Fails closed outside local/test."""
+    env_key = f"WEBHOOK_SECRET_{tenant_id.replace('-', '_').upper()}_{provider.upper()}"
+    configured = os.environ.get(env_key, "").strip()
+    if configured:
+        return configured
+    settings = get_settings()
+    if settings.environment in {"local", "test"}:
+        # Derive a tenant-scoped dev secret so one tenant cannot forge another tenant's webhooks.
+        return hashlib.sha256(f"{DEV_FALLBACK_WEBHOOK_SECRET_PREFIX}:{tenant_id}:{provider}".encode("utf-8")).hexdigest()
+    raise ProblemError(
+        status=503,
+        title="Webhook Secret Not Configured",
+        detail=f"Per-tenant signing secret is not configured for provider '{provider}'.",
+        error_type="https://nexusos.invalid/problems/webhook-secret-missing",
+    )
 
 
 def compute_webhook_signature(secret: str, timestamp: str, raw_body: bytes) -> str:
@@ -106,7 +127,8 @@ def receive_signed_webhook(
     raw_bytes = json.dumps(payload.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode("utf-8")
     checksum = hashlib.sha256(raw_bytes).hexdigest()
 
-    if not verify_webhook_signature(MOCK_WEBHOOK_SIGNING_SECRET, x_webhook_timestamp, raw_bytes, x_webhook_signature):
+    signing_secret = resolve_webhook_secret(principal.tenant_id, provider)
+    if not verify_webhook_signature(signing_secret, x_webhook_timestamp, raw_bytes, x_webhook_signature):
         db.add(
             WebhookReceipt(
                 tenant_id=principal.tenant_id,

@@ -12,12 +12,12 @@ from app.core.auth import create_local_dev_token, get_current_user, get_principa
 from app.core.errors import ProblemError
 from app.domains.reports.router import get_observability_metrics, get_reports_overview
 from app.integrations.contact_center_router import (
-    MOCK_WEBHOOK_SIGNING_SECRET,
     InboundWebhookPayload,
     agent_takeover,
     compute_webhook_signature,
     list_conversation_messages,
     receive_signed_webhook,
+    resolve_webhook_secret,
 )
 
 
@@ -27,7 +27,7 @@ def _req(corr_id: str = "p4-corr-1"):
 
 def _principal(db, subject: str, email: str, tenant_slug: str):
     token = create_local_dev_token(oidc_subject=subject, email=email)
-    user = get_current_user(authorization=f"Bearer {token}", db=db)
+    user = get_current_user(request=_req(), authorization=f"Bearer {token}", session_cookie=None, x_csrf_token=None, db=db)
     return get_principal(request=_req(), x_tenant_id=tenant_slug, user=user, db=db)
 
 
@@ -49,7 +49,8 @@ def test_signed_webhook_dedupe_replay_and_takeover(test_db_session):
         )
         raw = json.dumps(payload.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode("utf-8")
         ts_now = str(int(time.time()))
-        sig = compute_webhook_signature(MOCK_WEBHOOK_SIGNING_SECRET, ts_now, raw)
+        acme_secret = resolve_webhook_secret(sales.tenant_id, "whatsapp_mock")
+        sig = compute_webhook_signature(acme_secret, ts_now, raw)
 
         # Invalid signature rejected (401)
         with pytest.raises(ProblemError) as bad_sig:
@@ -65,7 +66,7 @@ def test_signed_webhook_dedupe_replay_and_takeover(test_db_session):
 
         # Expired timestamp rejected (401)
         old_ts = str(int(time.time()) - 999)
-        old_sig = compute_webhook_signature(MOCK_WEBHOOK_SIGNING_SECRET, old_ts, raw)
+        old_sig = compute_webhook_signature(acme_secret, old_ts, raw)
         with pytest.raises(ProblemError) as exp_err:
             receive_signed_webhook(
                 provider="whatsapp_mock",

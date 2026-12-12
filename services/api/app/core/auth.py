@@ -3,10 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
+import hashlib
+import hmac
+import secrets
 from typing import Callable
 
 import jwt
-from fastapi import Depends, Header, Request
+from fastapi import Cookie, Depends, Header, Request
 from jwt import PyJWKClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,7 +17,52 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.errors import ProblemError
 from app.db.base import get_db, set_tenant_context, set_user_context
-from app.db.models import Membership, Permission, Role, RolePermission, Tenant, User
+from app.db.models import Membership, Permission, Role, RolePermission, Tenant, User, UserSession
+
+SESSION_COOKIE_NAME = "nexusos_session"
+CSRF_COOKIE_NAME = "nexusos_csrf"
+MUTATING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+
+def hash_secret_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def create_server_session(
+    db: Session,
+    *,
+    user_id: str,
+    active_tenant_id: str,
+    auth_method: str = "oidc",
+    ttl_minutes: int = 120,
+) -> tuple[str, str, UserSession]:
+    """Create a revocable server-side session returning (raw_session_token, raw_csrf_token, row)."""
+    raw_session = secrets.token_urlsafe(32)
+    raw_csrf = secrets.token_urlsafe(24)
+    row = UserSession(
+        user_id=user_id,
+        active_tenant_id=active_tenant_id,
+        token_hash=hash_secret_token(raw_session),
+        csrf_token_hash=hash_secret_token(raw_csrf),
+        auth_method=auth_method,
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=ttl_minutes),
+    )
+    db.add(row)
+    db.flush()
+    return raw_session, raw_csrf, row
+
+
+def revoke_server_session(db: Session, raw_session_token: str | None) -> bool:
+    if not raw_session_token:
+        return False
+    sess = db.execute(
+        select(UserSession).where(UserSession.token_hash == hash_secret_token(raw_session_token))
+    ).scalar_one_or_none()
+    if sess is None or sess.revoked_at is not None:
+        return False
+    sess.revoked_at = datetime.now(timezone.utc)
+    db.commit()
+    return True
 
 
 @dataclass(frozen=True)
@@ -110,15 +158,71 @@ def decode_bearer_token(authorization: str | None) -> dict:
         ) from exc
 
 
+def _resolve_session_cookie(
+    request: Request,
+    session_cookie: str | None,
+    x_csrf_token: str | None,
+    db: Session,
+) -> UserSession | None:
+    if not session_cookie:
+        return None
+    sess = db.execute(
+        select(UserSession).where(UserSession.token_hash == hash_secret_token(session_cookie))
+    ).scalar_one_or_none()
+    if sess is None or sess.revoked_at is not None:
+        raise ProblemError(
+            status=401,
+            title="Session Invalid",
+            detail="Session has expired or been revoked.",
+            error_type="https://nexusos.invalid/problems/session-invalid",
+        )
+    exp = sess.expires_at
+    if exp.tzinfo is None:
+        exp = exp.replace(tzinfo=timezone.utc)
+    if datetime.now(timezone.utc) > exp:
+        raise ProblemError(
+            status=401,
+            title="Session Expired",
+            detail="Session has expired; please sign in again.",
+            error_type="https://nexusos.invalid/problems/session-expired",
+        )
+    # Enforce CSRF verification on all cookie-authenticated mutating requests.
+    if request.method.upper() in MUTATING_METHODS:
+        if not x_csrf_token or not hmac.compare_digest(hash_secret_token(x_csrf_token), sess.csrf_token_hash):
+            raise ProblemError(
+                status=403,
+                title="CSRF Verification Failed",
+                detail="Missing or invalid X-CSRF-Token header for cookie-authenticated mutation.",
+                error_type="https://nexusos.invalid/problems/csrf-failed",
+            )
+    return sess
+
+
 def get_current_user(
+    request: Request,
     authorization: str | None = Header(default=None, alias="Authorization"),
+    session_cookie: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+    x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
     db: Session = Depends(get_db),
 ) -> User:
-    claims = decode_bearer_token(authorization)
-    subject = str(claims.get("sub") or "")
-    if not subject:
-        raise ProblemError(status=401, title="Unauthenticated", detail="Token missing 'sub' claim.")
-    user = db.execute(select(User).where(User.oidc_subject == subject)).scalar_one_or_none()
+    if authorization:
+        claims = decode_bearer_token(authorization)
+        subject = str(claims.get("sub") or "")
+        if not subject:
+            raise ProblemError(status=401, title="Unauthenticated", detail="Token missing 'sub' claim.")
+        user = db.execute(select(User).where(User.oidc_subject == subject)).scalar_one_or_none()
+    elif session_cookie:
+        sess = _resolve_session_cookie(request, session_cookie, x_csrf_token, db)
+        assert sess is not None
+        user = db.execute(select(User).where(User.id == sess.user_id)).scalar_one_or_none()
+    else:
+        raise ProblemError(
+            status=401,
+            title="Unauthenticated",
+            detail="Missing Authorization bearer token or session cookie.",
+            error_type="https://nexusos.invalid/problems/unauthenticated",
+        )
+
     if user is None or user.status != "active":
         raise ProblemError(
             status=401,

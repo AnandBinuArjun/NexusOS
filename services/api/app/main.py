@@ -48,7 +48,15 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_origins_list,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=["Authorization", "Content-Type", "X-Tenant-Id", "Idempotency-Key", "If-Match", "X-Correlation-Id"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-Tenant-Id",
+            "X-CSRF-Token",
+            "Idempotency-Key",
+            "If-Match",
+            "X-Correlation-Id",
+        ],
     )
 
     app.add_exception_handler(ProblemError, problem_exception_handler)  # type: ignore[arg-type]
@@ -72,6 +80,9 @@ def create_app() -> FastAPI:
         duration_ms = round((time.perf_counter() - start) * 1000, 2)
         response.headers["X-Correlation-Id"] = correlation_id
         response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         logger.info(
             "request_completed",
             extra={

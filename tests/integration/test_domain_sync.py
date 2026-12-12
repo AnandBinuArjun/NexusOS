@@ -35,7 +35,7 @@ def _req(corr_id: str = "test-corr-1"):
 
 def _principal_for(db, subject: str, email: str, tenant_slug: str, corr_id: str = "test-corr-1"):
     token = create_local_dev_token(oidc_subject=subject, email=email)
-    user = get_current_user(authorization=f"Bearer {token}", db=db)
+    user = get_current_user(request=_req(corr_id), authorization=f"Bearer {token}", session_cookie=None, x_csrf_token=None, db=db)
     return get_principal(request=_req(corr_id), x_tenant_id=tenant_slug, user=user, db=db)
 
 
