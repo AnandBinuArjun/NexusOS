@@ -253,6 +253,9 @@ def seed_database(db: Session) -> dict[str, str]:
     _ensure_default_workflow(acme)
     _ensure_default_workflow(globex)
 
+    # Restore Acme tenant context for Acme integrations, docs, ACLs, chunks, and tickets.
+    set_tenant_context(db, acme.id, user_id=alice.id)
+
     # Seed Phase 4 mock integration connections (honestly labelled mode='mock')
     for provider, label in [
         ("email_sandbox", "SMTP Email Sandbox (Mock)"),
