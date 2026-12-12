@@ -59,6 +59,19 @@ class DSRResponse(BaseModel):
     created_at: datetime
 
 
+@router.get("/marketing/consents", response_model=list[ConsentResponse])
+def list_consents(
+    principal: Principal = Depends(require_permission("compliance:write")),
+    db: Session = Depends(get_db),
+) -> list[ConsentResponse]:
+    rows = db.execute(
+        select(MarketingConsent)
+        .where(MarketingConsent.tenant_id == principal.tenant_id)
+        .order_by(MarketingConsent.email.asc())
+    ).scalars().all()
+    return [ConsentResponse.model_validate(c) for c in rows]
+
+
 @router.post("/marketing/consents", response_model=ConsentResponse)
 def upsert_consent(
     body: ConsentUpsertRequest,
@@ -132,6 +145,19 @@ def check_suppression(
         "suppressed": row.suppressed,
         "lawful_basis": row.lawful_basis,
     }
+
+
+@router.get("/compliance/dsr", response_model=list[DSRResponse])
+def list_dsrs(
+    principal: Principal = Depends(require_permission("compliance:write")),
+    db: Session = Depends(get_db),
+) -> list[DSRResponse]:
+    rows = db.execute(
+        select(DataSubjectRequest)
+        .where(DataSubjectRequest.tenant_id == principal.tenant_id)
+        .order_by(DataSubjectRequest.created_at.desc())
+    ).scalars().all()
+    return [DSRResponse.model_validate(d) for d in rows]
 
 
 @router.post("/compliance/dsr", response_model=DSRResponse, status_code=201)

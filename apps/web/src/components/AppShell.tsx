@@ -25,6 +25,7 @@ import {
   Package,
   FolderKanban,
   UserCheck,
+  Scale,
 } from "lucide-react";
 import {
   apiFetch,
@@ -61,6 +62,7 @@ const ACTIVE_NAV = [
   { href: "/inventory", label: "Inventory & POs", icon: Package },
   { href: "/projects", label: "Projects", icon: FolderKanban },
   { href: "/hr", label: "HR & Leave", icon: UserCheck },
+  { href: "/compliance", label: "Compliance & DSR", icon: Scale },
   { href: "/approvals", label: "Approvals", icon: CheckSquare },
   { href: "/automations/runs", label: "Workflow Runs", icon: Workflow },
   { href: "/support/inbox", label: "Support Inbox", icon: LifeBuoy },
@@ -72,9 +74,7 @@ const ACTIVE_NAV = [
   { href: "/settings/security", label: "Security & Access", icon: ShieldCheck },
 ];
 
-const FUTURE_NAV = [
-  { label: "Compliance & DSR", phase: "Beta" },
-];
+const FUTURE_NAV: Array<{ label: string; phase: string }> = [];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
