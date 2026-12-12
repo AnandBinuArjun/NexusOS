@@ -27,7 +27,7 @@ def main() -> None:
         "",
         "> Auto-generated from [`packages/contracts/openapi.json`](../packages/contracts/openapi.json) using `scripts/generate_api_reference.py`. **Never edit manually.**",
         "",
-        f"- **Base URL (local):** `http://localhost:8000`",
+        "- **Base URL (local):** `http://localhost:8000`",
         f"- **Total Operations:** `{total_ops}`",
         "- **Error Format:** RFC 9457 (`application/problem+json`) with `correlation_id`",
         "- **Auth:** `HttpOnly` cookie (`nexusos_session`) + `X-CSRF-Token` on mutations, **or** `Authorization: Bearer <token>`",
