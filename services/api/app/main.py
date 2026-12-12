@@ -88,8 +88,8 @@ def create_app() -> FastAPI:
         request.state.correlation_id = correlation_id
         if request.url.path not in {"/healthz", "/readyz"} and settings.environment != "test":
             client_ip = request.client.host if request.client else "unknown"
-            tenant_hint = request.headers.get("X-Tenant-Id") or "no-tenant"
-            allowed, retry_after = rate_limiter.allow(f"{tenant_hint}:{client_ip}")
+            # Key by client IP (never unverified X-Tenant-Id header, which clients could rotate to evade quotas).
+            allowed, retry_after = rate_limiter.allow(f"ip:{client_ip}")
             if not allowed:
                 resp = problem_response(
                     request,

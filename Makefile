@@ -8,10 +8,10 @@ dev:
 	docker compose up --build
 
 migrate:
-	cd services/api && alembic upgrade head
+	python scripts/apply_migrations.py
 
 seed:
-	cd services/api && python -m app.seed
+	python scripts/seed_demo.py
 
 test:
 	pytest tests/unit tests/integration tests/security -m "not postgres"

@@ -52,12 +52,23 @@ jobs:
         run: python -m pip install -r services/api/requirements.txt -r services/api/requirements-dev.txt
       - name: Ruff lint
         run: ruff check services/api tests scripts
-      - name: Initialize DB roles & apply all ordered SQL migrations
+      - name: Initialize DB roles & apply all ordered SQL migrations (idempotency + tamper check)
         env:
           PGPASSWORD: ci_pg_superuser_pw
         run: |
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d nexusos -f infra/compose/init-db.sql
           python scripts/apply_migrations.py
+          echo "Re-running migrations to verify idempotency..."
+          python scripts/apply_migrations.py
+          echo "Verifying checksum mismatch rejection..."
+          PGPASSWORD=change_me_local_mig_pw psql -v ON_ERROR_STOP=1 -h localhost -U nexusos_migrator -d nexusos -c "UPDATE schema_migrations SET checksum = repeat('0', 64) WHERE filename = '0001_phase0_phase1_schema_rls.sql';"
+          if python scripts/apply_migrations.py; then
+            echo "ERROR: tampered checksum was NOT rejected!"
+            exit 1
+          fi
+          echo "Tampered checksum properly rejected. Restoring original checksum."
+          ORIG_SUM=$(sha256sum migrations/sql/0001_phase0_phase1_schema_rls.sql | awk '{print $1}')
+          PGPASSWORD=change_me_local_mig_pw psql -v ON_ERROR_STOP=1 -h localhost -U nexusos_migrator -d nexusos -c "UPDATE schema_migrations SET checksum = '${ORIG_SUM}' WHERE filename = '0001_phase0_phase1_schema_rls.sql';"
       - name: Verify OpenAPI contract paths & schemas
         run: python scripts/check_openapi_paths.py
       - name: Run unit, integration, security, Postgres RLS & AI eval tests
