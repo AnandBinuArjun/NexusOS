@@ -16,11 +16,25 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    TypeDecorator,
     UniqueConstraint,
 )
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+
+
+class UUIDStr(TypeDecorator[str]):
+    """UUID column storing hyphenated strings on SQLite and native uuid on PostgreSQL."""
+
+    impl = String(36)
+    cache_ok = True
+
+    def load_dialect_impl(self, dialect):
+        if dialect.name == "postgresql":
+            return dialect.type_descriptor(PG_UUID(as_uuid=False))
+        return dialect.type_descriptor(String(36))
 
 
 def utcnow() -> datetime:
@@ -34,7 +48,7 @@ def new_uuid() -> str:
 class Tenant(Base):
     __tablename__ = "tenants"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
     slug: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
@@ -49,7 +63,7 @@ class Tenant(Base):
 class User(Base):
     __tablename__ = "users"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
     oidc_subject: Mapped[str] = mapped_column(String(255), unique=True, nullable=False)
     email: Mapped[str] = mapped_column(String(320), nullable=False)
     full_name: Mapped[str] = mapped_column(String(200), nullable=False)
@@ -62,7 +76,7 @@ class User(Base):
 class Role(Base):
     __tablename__ = "roles"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
     code: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
@@ -72,7 +86,7 @@ class Role(Base):
 class Permission(Base):
     __tablename__ = "permissions"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
     code: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -81,9 +95,9 @@ class Permission(Base):
 class RolePermission(Base):
     __tablename__ = "role_permissions"
 
-    role_id: Mapped[str] = mapped_column(String(36), ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True)
+    role_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("roles.id", ondelete="CASCADE"), primary_key=True)
     permission_id: Mapped[str] = mapped_column(
-        String(36), ForeignKey("permissions.id", ondelete="CASCADE"), primary_key=True
+        UUIDStr, ForeignKey("permissions.id", ondelete="CASCADE"), primary_key=True
     )
 
 
@@ -94,10 +108,10 @@ class Membership(Base):
         UniqueConstraint("tenant_id", "id", name="uq_memberships_tenant_id"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False)
-    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
-    role_id: Mapped[str] = mapped_column(String(36), ForeignKey("roles.id"), nullable=False)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False)
+    user_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("users.id"), nullable=False)
+    role_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("roles.id"), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
@@ -111,13 +125,13 @@ class Account(Base):
         CheckConstraint("status IN ('active','prospect','inactive')", name="ck_accounts_status"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     industry: Mapped[str | None] = mapped_column(String(120))
     website: Mapped[str | None] = mapped_column(String(255))
     status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
-    owner_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"))
+    owner_id: Mapped[str | None] = mapped_column(UUIDStr, ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -131,9 +145,9 @@ class Contact(Base):
         ForeignKeyConstraint(["tenant_id", "account_id"], ["accounts.tenant_id", "accounts.id"]),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    account_id: Mapped[str | None] = mapped_column(String(36))
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    account_id: Mapped[str | None] = mapped_column(UUIDStr)
     email: Mapped[str] = mapped_column(String(320), nullable=False)
     full_name: Mapped[str] = mapped_column(String(200), nullable=False)
     phone: Mapped[str | None] = mapped_column(String(64))
@@ -152,8 +166,8 @@ class Lead(Base):
         CheckConstraint("status IN ('new','qualified','converted','disqualified')", name="ck_leads_status"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     source: Mapped[str] = mapped_column(String(64), nullable=False)
     contact_email: Mapped[str] = mapped_column(String(320), nullable=False)
     contact_name: Mapped[str] = mapped_column(String(200), nullable=False)
@@ -161,7 +175,7 @@ class Lead(Base):
     intent: Mapped[str] = mapped_column(Text, default="", nullable=False)
     dedupe_key: Mapped[str] = mapped_column(String(320), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="new", nullable=False)
-    owner_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"))
+    owner_id: Mapped[str | None] = mapped_column(UUIDStr, ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -179,15 +193,15 @@ class Opportunity(Base):
         CheckConstraint("amount >= 0", name="ck_opportunities_amount_non_negative"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    account_id: Mapped[str | None] = mapped_column(String(36))
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    account_id: Mapped[str | None] = mapped_column(UUIDStr)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     stage: Mapped[str] = mapped_column(String(64), default="qualification", nullable=False)
     amount: Mapped[Decimal] = mapped_column(Numeric(19, 4), default=Decimal("0.0000"), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default="USD", nullable=False)
     expected_close_date: Mapped[date | None] = mapped_column(Date)
-    owner_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"))
+    owner_id: Mapped[str | None] = mapped_column(UUIDStr, ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -200,12 +214,12 @@ class OpportunityStageHistory(Base):
         ForeignKeyConstraint(["tenant_id", "opportunity_id"], ["opportunities.tenant_id", "opportunities.id"]),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    opportunity_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    opportunity_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     from_stage: Mapped[str | None] = mapped_column(String(64))
     to_stage: Mapped[str] = mapped_column(String(64), nullable=False)
-    changed_by: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    changed_by: Mapped[str] = mapped_column(UUIDStr, ForeignKey("users.id"), nullable=False)
     reason: Mapped[str] = mapped_column(Text, default="", nullable=False)
     correlation_id: Mapped[str] = mapped_column(String(128), nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -215,13 +229,13 @@ class Activity(Base):
     __tablename__ = "activities"
     __table_args__ = (UniqueConstraint("tenant_id", "id", name="uq_activities_tenant_id"),)
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     entity_type: Mapped[str] = mapped_column(String(64), nullable=False)
-    entity_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    entity_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     activity_type: Mapped[str] = mapped_column(String(64), nullable=False)
     summary: Mapped[str] = mapped_column(Text, nullable=False)
-    actor_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    actor_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
@@ -229,9 +243,9 @@ class AuditEvent(Base):
     __tablename__ = "audit_events"
     __table_args__ = (UniqueConstraint("tenant_id", "id", name="uq_audit_events_tenant_id"),)
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    actor_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    actor_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     action: Mapped[str] = mapped_column(String(120), nullable=False)
     resource_type: Mapped[str] = mapped_column(String(64), nullable=False)
     resource_id: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -245,14 +259,14 @@ class AuditEvent(Base):
 class OutboxEvent(Base):
     __tablename__ = "outbox"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    event_id: Mapped[str] = mapped_column(String(36), unique=True, nullable=False, default=new_uuid)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    event_id: Mapped[str] = mapped_column(UUIDStr, unique=True, nullable=False, default=new_uuid)
     event_type: Mapped[str] = mapped_column(String(120), nullable=False)
     schema_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     aggregate_id: Mapped[str] = mapped_column(String(128), nullable=False)
     aggregate_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-    actor_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    actor_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     correlation_id: Mapped[str] = mapped_column(String(128), nullable=False)
     causation_id: Mapped[str | None] = mapped_column(String(128))
     payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
@@ -266,8 +280,8 @@ class InboxDedup(Base):
     __tablename__ = "inbox_dedup"
 
     consumer_name: Mapped[str] = mapped_column(String(120), primary_key=True)
-    event_id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False)
+    event_id: Mapped[str] = mapped_column(UUIDStr, primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False)
     processed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
 
@@ -277,9 +291,9 @@ class IdempotencyKey(Base):
         UniqueConstraint("tenant_id", "actor_id", "route_key", "idempotency_key", name="uq_idempotency_scope"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    actor_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    actor_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     route_key: Mapped[str] = mapped_column(String(200), nullable=False)
     idempotency_key: Mapped[str] = mapped_column(String(200), nullable=False)
     request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -304,10 +318,10 @@ class Quote(Base):
         ),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    opportunity_id: Mapped[str | None] = mapped_column(String(36))
-    account_id: Mapped[str | None] = mapped_column(String(36))
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    opportunity_id: Mapped[str | None] = mapped_column(UUIDStr)
+    account_id: Mapped[str | None] = mapped_column(UUIDStr)
     quote_number: Mapped[str] = mapped_column(String(64), nullable=False)
     quote_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
@@ -318,7 +332,7 @@ class Quote(Base):
     notes: Mapped[str] = mapped_column(Text, default="", nullable=False)
     accepted_evidence: Mapped[str | None] = mapped_column(Text)
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_by: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[str] = mapped_column(UUIDStr, ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -331,9 +345,9 @@ class QuoteLine(Base):
         ForeignKeyConstraint(["tenant_id", "quote_id"], ["quotes.tenant_id", "quotes.id"]),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    quote_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    quote_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     sku: Mapped[str] = mapped_column(String(80), nullable=False)
     description: Mapped[str] = mapped_column(String(255), nullable=False)
     quantity: Mapped[Decimal] = mapped_column(Numeric(19, 4), nullable=False)
@@ -355,11 +369,11 @@ class Order(Base):
         ForeignKeyConstraint(["tenant_id", "account_id"], ["accounts.tenant_id", "accounts.id"]),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    quote_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    quote_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     quote_version: Mapped[int] = mapped_column(Integer, nullable=False)
-    account_id: Mapped[str | None] = mapped_column(String(36))
+    account_id: Mapped[str | None] = mapped_column(UUIDStr)
     order_number: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="accepted", nullable=False)
     subtotal: Mapped[Decimal] = mapped_column(Numeric(19, 4), nullable=False)
@@ -367,7 +381,7 @@ class Order(Base):
     total: Mapped[Decimal] = mapped_column(Numeric(19, 4), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default="GBP", nullable=False)
     accepted_evidence: Mapped[str] = mapped_column(Text, default="", nullable=False)
-    created_by: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[str] = mapped_column(UUIDStr, ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -384,10 +398,10 @@ class Invoice(Base):
         CheckConstraint("status IN ('draft','void')", name="ck_invoices_status"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    order_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    account_id: Mapped[str | None] = mapped_column(String(36))
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    order_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
+    account_id: Mapped[str | None] = mapped_column(UUIDStr)
     invoice_number: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
     subtotal: Mapped[Decimal] = mapped_column(Numeric(19, 4), nullable=False)
@@ -395,7 +409,7 @@ class Invoice(Base):
     total: Mapped[Decimal] = mapped_column(Numeric(19, 4), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default="GBP", nullable=False)
     due_date: Mapped[date | None] = mapped_column(Date)
-    created_by: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[str] = mapped_column(UUIDStr, ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -412,16 +426,16 @@ class Approval(Base):
         ),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     resource_type: Mapped[str] = mapped_column(String(64), nullable=False)
-    resource_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    resource_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     resource_version: Mapped[int] = mapped_column(Integer, nullable=False)
     risk_tier: Mapped[str] = mapped_column(String(8), nullable=False)
     action_type: Mapped[str] = mapped_column(String(120), nullable=False)
     action_hash: Mapped[str] = mapped_column(String(64), nullable=False)
-    requested_by: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
-    approver_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"))
+    requested_by: Mapped[str] = mapped_column(UUIDStr, ForeignKey("users.id"), nullable=False)
+    approver_id: Mapped[str | None] = mapped_column(UUIDStr, ForeignKey("users.id"))
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
     decision_reason: Mapped[str | None] = mapped_column(Text)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
@@ -438,8 +452,8 @@ class Workflow(Base):
         UniqueConstraint("tenant_id", "slug", name="uq_workflows_tenant_slug"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     slug: Mapped[str] = mapped_column(String(120), nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str] = mapped_column(Text, default="", nullable=False)
@@ -458,9 +472,9 @@ class WorkflowVersion(Base):
         ForeignKeyConstraint(["tenant_id", "workflow_id"], ["workflows.tenant_id", "workflows.id"]),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    workflow_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    workflow_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     version_number: Mapped[int] = mapped_column(Integer, nullable=False)
     definition: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -478,9 +492,9 @@ class WorkflowRun(Base):
         ),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    workflow_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    workflow_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     workflow_version: Mapped[int] = mapped_column(Integer, nullable=False)
     trigger_type: Mapped[str] = mapped_column(String(64), default="manual", nullable=False)
     idempotency_key: Mapped[str | None] = mapped_column(String(200))
@@ -488,7 +502,7 @@ class WorkflowRun(Base):
     input_payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     output_payload: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     error_message: Mapped[str | None] = mapped_column(Text)
-    started_by: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    started_by: Mapped[str] = mapped_column(UUIDStr, ForeignKey("users.id"), nullable=False)
     correlation_id: Mapped[str] = mapped_column(String(128), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
@@ -502,9 +516,9 @@ class StepRun(Base):
         ForeignKeyConstraint(["tenant_id", "workflow_run_id"], ["workflow_runs.tenant_id", "workflow_runs.id"]),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    workflow_run_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    workflow_run_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     step_key: Mapped[str] = mapped_column(String(120), nullable=False)
     attempt: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
@@ -526,15 +540,15 @@ class Ticket(Base):
         CheckConstraint("priority IN ('low','medium','high','urgent')", name="ck_tickets_priority"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    account_id: Mapped[str | None] = mapped_column(String(36))
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    account_id: Mapped[str | None] = mapped_column(UUIDStr)
     subject: Mapped[str] = mapped_column(String(255), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="open", nullable=False)
     priority: Mapped[str] = mapped_column(String(32), default="medium", nullable=False)
-    assigned_to: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"))
-    created_by: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    assigned_to: Mapped[str | None] = mapped_column(UUIDStr, ForeignKey("users.id"))
+    created_by: Mapped[str] = mapped_column(UUIDStr, ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -554,15 +568,15 @@ class Document(Base):
         ),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     object_key: Mapped[str] = mapped_column(String(512), nullable=False)
     checksum: Mapped[str] = mapped_column(String(64), nullable=False)
     classification: Mapped[str] = mapped_column(String(32), default="internal", nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="quarantined", nullable=False)
     acl_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
-    created_by: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[str] = mapped_column(UUIDStr, ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -576,9 +590,9 @@ class DocumentVersion(Base):
         ForeignKeyConstraint(["tenant_id", "document_id"], ["documents.tenant_id", "documents.id"]),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    document_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    document_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     version_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     checksum: Mapped[str] = mapped_column(String(64), nullable=False)
     content_text: Mapped[str] = mapped_column(Text, nullable=False)
@@ -594,9 +608,9 @@ class DocumentACL(Base):
         ForeignKeyConstraint(["tenant_id", "document_id"], ["documents.tenant_id", "documents.id"]),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    document_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    document_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     role_code: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
@@ -609,10 +623,10 @@ class Chunk(Base):
         ForeignKeyConstraint(["tenant_id", "version_id"], ["document_versions.tenant_id", "document_versions.id"]),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    document_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    version_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    document_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
+    version_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
     page_number: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     text: Mapped[str] = mapped_column(Text, nullable=False)
@@ -625,10 +639,10 @@ class AgentRun(Base):
     __tablename__ = "agent_runs"
     __table_args__ = (UniqueConstraint("tenant_id", "id", name="uq_agent_runs_tenant_id"),)
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     agent_code: Mapped[str] = mapped_column(String(64), nullable=False)
-    actor_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    actor_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("users.id"), nullable=False)
     question: Mapped[str] = mapped_column(Text, nullable=False)
     answer: Mapped[str] = mapped_column(Text, nullable=False)
     abstained: Mapped[bool] = mapped_column(default=False, nullable=False)
@@ -649,9 +663,9 @@ class ToolCall(Base):
         CheckConstraint("status IN ('allowed','denied','waiting_approval','executed')", name="ck_tool_calls_status"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    agent_run_id: Mapped[str | None] = mapped_column(String(36))
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    agent_run_id: Mapped[str | None] = mapped_column(UUIDStr)
     agent_code: Mapped[str] = mapped_column(String(64), nullable=False)
     tool_name: Mapped[str] = mapped_column(String(120), nullable=False)
     resource_type: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -676,15 +690,15 @@ class Conversation(Base):
         CheckConstraint("status IN ('open','ai_assisted','human_takeover','closed')", name="ck_conv_status"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     channel: Mapped[str] = mapped_column(String(32), nullable=False)
     external_thread_id: Mapped[str] = mapped_column(String(200), nullable=False)
     customer_verified: Mapped[bool] = mapped_column(default=False, nullable=False)
     consent_recorded: Mapped[bool] = mapped_column(default=False, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="open", nullable=False)
-    assigned_to: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"))
-    ticket_id: Mapped[str | None] = mapped_column(String(36))
+    assigned_to: Mapped[str | None] = mapped_column(UUIDStr, ForeignKey("users.id"))
+    ticket_id: Mapped[str | None] = mapped_column(UUIDStr)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -698,9 +712,9 @@ class Message(Base):
         ForeignKeyConstraint(["tenant_id", "conversation_id"], ["conversations.tenant_id", "conversations.id"]),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    conversation_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    conversation_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     direction: Mapped[str] = mapped_column(String(16), nullable=False)
     sender_type: Mapped[str] = mapped_column(String(16), nullable=False)
     provider_message_id: Mapped[str] = mapped_column(String(200), nullable=False)
@@ -718,8 +732,8 @@ class IntegrationConnection(Base):
         CheckConstraint("status IN ('active','paused','revoked')", name="ck_integrations_status"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     provider: Mapped[str] = mapped_column(String(80), nullable=False)
     display_name: Mapped[str] = mapped_column(String(160), nullable=False)
     mode: Mapped[str] = mapped_column(String(32), default="mock", nullable=False)
@@ -738,8 +752,8 @@ class WebhookReceipt(Base):
         CheckConstraint("status IN ('accepted','duplicate','rejected')", name="ck_webhooks_status"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     provider: Mapped[str] = mapped_column(String(80), nullable=False)
     delivery_id: Mapped[str] = mapped_column(String(200), nullable=False)
     payload_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -759,14 +773,14 @@ class JournalEntry(Base):
         CheckConstraint("status IN ('draft','posted','reversed')", name="ck_journal_status"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     entry_number: Mapped[str] = mapped_column(String(64), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="posted", nullable=False)
-    reversed_from_id: Mapped[str | None] = mapped_column(String(36))
+    reversed_from_id: Mapped[str | None] = mapped_column(UUIDStr)
     posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_by: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[str] = mapped_column(UUIDStr, ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -779,9 +793,9 @@ class JournalLine(Base):
         ForeignKeyConstraint(["tenant_id", "entry_id"], ["journal_entries.tenant_id", "journal_entries.id"]),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    entry_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    entry_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     account_code: Mapped[str] = mapped_column(String(64), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default="GBP", nullable=False)
     debit: Mapped[Decimal] = mapped_column(Numeric(19, 4), default=Decimal("0.0000"), nullable=False)
@@ -800,8 +814,8 @@ class InventoryItem(Base):
         CheckConstraint("reserved <= on_hand", name="ck_inv_no_negative_available"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     sku: Mapped[str] = mapped_column(String(80), nullable=False)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     on_hand: Mapped[Decimal] = mapped_column(Numeric(19, 4), default=Decimal("0.0000"), nullable=False)
@@ -818,14 +832,14 @@ class PurchaseOrder(Base):
         UniqueConstraint("tenant_id", "po_number", name="uq_po_number"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     po_number: Mapped[str] = mapped_column(String(64), nullable=False)
     supplier_name: Mapped[str] = mapped_column(String(200), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="draft", nullable=False)
     total: Mapped[Decimal] = mapped_column(Numeric(19, 4), nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default="GBP", nullable=False)
-    created_by: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[str] = mapped_column(UUIDStr, ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -841,8 +855,8 @@ class MarketingConsent(Base):
         UniqueConstraint("tenant_id", "email", "channel", name="uq_marketing_consents_key"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     email: Mapped[str] = mapped_column(String(320), nullable=False)
     channel: Mapped[str] = mapped_column(String(32), nullable=False)
     opted_in: Mapped[bool] = mapped_column(default=False, nullable=False)
@@ -864,15 +878,15 @@ class DataSubjectRequest(Base):
         ),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     subject_email: Mapped[str] = mapped_column(String(320), nullable=False)
     request_type: Mapped[str] = mapped_column(String(32), nullable=False)
     regime: Mapped[str] = mapped_column(String(32), default="UK_GDPR", nullable=False)
     legal_hold: Mapped[bool] = mapped_column(default=False, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="received", nullable=False)
     reviewer_notes: Mapped[str | None] = mapped_column(Text)
-    created_by: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    created_by: Mapped[str] = mapped_column(UUIDStr, ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -884,9 +898,9 @@ class DataSubjectRequest(Base):
 class UserSession(Base):
     __tablename__ = "sessions"
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False, index=True)
-    active_tenant_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    user_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("users.id"), nullable=False, index=True)
+    active_tenant_id: Mapped[str | None] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     csrf_token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     auth_method: Mapped[str] = mapped_column(String(32), default="oidc", nullable=False)
@@ -905,12 +919,12 @@ class Project(Base):
         ForeignKeyConstraint(["tenant_id", "account_id"], ["accounts.tenant_id", "accounts.id"]),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    account_id: Mapped[str | None] = mapped_column(String(36))
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    account_id: Mapped[str | None] = mapped_column(UUIDStr)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="active", nullable=False)
-    owner_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"))
+    owner_id: Mapped[str | None] = mapped_column(UUIDStr, ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -923,12 +937,12 @@ class ProjectTask(Base):
         ForeignKeyConstraint(["tenant_id", "project_id"], ["projects.tenant_id", "projects.id"]),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    project_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    project_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="todo", nullable=False)
-    assignee_id: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"))
+    assignee_id: Mapped[str | None] = mapped_column(UUIDStr, ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
     version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
@@ -941,8 +955,8 @@ class HREmployee(Base):
         UniqueConstraint("tenant_id", "employee_number", name="uq_hr_emp_number"),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     employee_number: Mapped[str] = mapped_column(String(64), nullable=False)
     full_name: Mapped[str] = mapped_column(String(200), nullable=False)
     department: Mapped[str] = mapped_column(String(120), nullable=False)
@@ -960,13 +974,13 @@ class HRLeaveRequest(Base):
         ForeignKeyConstraint(["tenant_id", "employee_id"], ["hr_employees.tenant_id", "hr_employees.id"]),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
-    employee_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
+    employee_id: Mapped[str] = mapped_column(UUIDStr, nullable=False)
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
     end_date: Mapped[date] = mapped_column(Date, nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
-    decided_by: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"))
+    decided_by: Mapped[str | None] = mapped_column(UUIDStr, ForeignKey("users.id"))
     reason: Mapped[str] = mapped_column(Text, default="", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
@@ -986,15 +1000,15 @@ class TenantInvitation(Base):
         ),
     )
 
-    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
-    tenant_id: Mapped[str] = mapped_column(String(36), ForeignKey("tenants.id"), nullable=False, index=True)
+    id: Mapped[str] = mapped_column(UUIDStr, primary_key=True, default=new_uuid)
+    tenant_id: Mapped[str] = mapped_column(UUIDStr, ForeignKey("tenants.id"), nullable=False, index=True)
     email: Mapped[str] = mapped_column(String(320), nullable=False)
     role_code: Mapped[str] = mapped_column(String(64), nullable=False)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
-    invited_by: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False)
+    invited_by: Mapped[str] = mapped_column(UUIDStr, ForeignKey("users.id"), nullable=False)
     status: Mapped[str] = mapped_column(String(32), default="pending", nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    accepted_by: Mapped[str | None] = mapped_column(String(36), ForeignKey("users.id"))
+    accepted_by: Mapped[str | None] = mapped_column(UUIDStr, ForeignKey("users.id"))
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow, nullable=False)
