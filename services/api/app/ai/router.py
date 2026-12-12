@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai.providers import registry as ai_provider_registry
 from app.audit.service import record_audit_and_outbox
 from app.core.auth import Principal, require_permission
 from app.db.base import get_db
@@ -177,6 +178,30 @@ def query_knowledge(
         policy_decision=policy_decision,
         policy_warnings=warnings,
     )
+
+
+@router.get("/ai/providers")
+def list_ai_providers(
+    _principal: Principal = Depends(require_permission("ai:query")),
+) -> dict[str, Any]:
+    """List independently configurable AI model providers and their status (no secrets exposed)."""
+    caps = ai_provider_registry.discover_capabilities()
+    return {
+        "active_fallback": "local-extractive-grounded-v1",
+        "providers": [
+            {
+                "provider_id": c.provider_id,
+                "display_name": c.display_name,
+                "configured": c.configured,
+                "mode": c.mode,
+                "default_model": c.default_model,
+                "supports_streaming": c.supports_streaming,
+                "supports_embeddings": c.supports_embeddings,
+                "circuit_breaker_open": ai_provider_registry.get_breaker(c.provider_id).is_open(),
+            }
+            for c in caps
+        ],
+    }
 
 
 @router.get("/ai/runs", response_model=list[AgentRunResponse])
