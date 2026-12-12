@@ -195,6 +195,7 @@ def seed_database(db: Session) -> dict[str, str]:
     eva = _ensure_user("dev|eva-multi-admin", "eva@multi.demo.invalid", "Eva Brooks")
 
     def _ensure_membership(tenant: Tenant, user: User, role_code: str) -> None:
+        set_tenant_context(db, tenant.id, user_id=user.id)
         m = db.execute(
             select(Membership).where(Membership.tenant_id == tenant.id, Membership.user_id == user.id)
         ).scalar_one_or_none()
@@ -218,6 +219,7 @@ def seed_database(db: Session) -> dict[str, str]:
     _ensure_membership(globex, eva, "auditor")
 
     def _ensure_default_workflow(tenant: Tenant) -> None:
+        set_tenant_context(db, tenant.id)
         wf = db.execute(
             select(Workflow).where(Workflow.tenant_id == tenant.id, Workflow.slug == "enquiry-to-invoice")
         ).scalar_one_or_none()
