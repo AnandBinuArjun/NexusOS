@@ -22,6 +22,10 @@ import {
   Bot,
   BarChart3,
   Plug,
+  Package,
+  FolderKanban,
+  UserCheck,
+  Scale,
 } from "lucide-react";
 import {
   apiFetch,
@@ -55,6 +59,10 @@ const ACTIVE_NAV = [
   { href: "/sales/quotes", label: "Quotes", icon: FileText },
   { href: "/sales/orders", label: "Orders", icon: ShoppingCart },
   { href: "/finance/invoices", label: "Draft Invoices", icon: Receipt },
+  { href: "/inventory", label: "Inventory & POs", icon: Package },
+  { href: "/projects", label: "Projects", icon: FolderKanban },
+  { href: "/hr", label: "HR & Leave", icon: UserCheck },
+  { href: "/compliance", label: "Compliance & DSR", icon: Scale },
   { href: "/approvals", label: "Approvals", icon: CheckSquare },
   { href: "/automations/runs", label: "Workflow Runs", icon: Workflow },
   { href: "/support/inbox", label: "Support Inbox", icon: LifeBuoy },
@@ -66,12 +74,7 @@ const ACTIVE_NAV = [
   { href: "/settings/security", label: "Security & Access", icon: ShieldCheck },
 ];
 
-const FUTURE_NAV = [
-  { label: "Inventory & POs", phase: "P5" },
-  { label: "Projects & GL Post", phase: "P5" },
-  { label: "HR & Payroll", phase: "P6" },
-  { label: "Compliance & DSR", phase: "P6" },
-];
+const FUTURE_NAV: Array<{ label: string; phase: string }> = [];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

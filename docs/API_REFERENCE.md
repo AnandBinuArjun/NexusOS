@@ -3,7 +3,7 @@
 > Auto-generated from [`packages/contracts/openapi.json`](../packages/contracts/openapi.json) using `scripts/generate_api_reference.py`. **Never edit manually.**
 
 - **Base URL (local):** `http://localhost:8000`
-- **Total Operations:** `96`
+- **Total Operations:** `103`
 - **Error Format:** RFC 9457 (`application/problem+json`) with `correlation_id`
 - **Auth:** `HttpOnly` cookie (`nexusos_session`) + `X-CSRF-Token` on mutations, **or** `Authorization: Bearer <token>`
 - **Concurrency & Idempotency:** `Idempotency-Key` on create actions; `If-Match: "<version>"` on updates
@@ -65,8 +65,10 @@ curl -s http://localhost:8000/api/v1/auth/me \
 
 | Method | Path | Summary |
 |---|---|---|
+| `GET` | `/api/v1/compliance/dsr` | List Dsrs |
 | `POST` | `/api/v1/compliance/dsr` | Create Dsr |
 | `POST` | `/api/v1/compliance/dsr/{dsr_id}/review` | Review Dsr |
+| `GET` | `/api/v1/marketing/consents` | List Consents |
 | `POST` | `/api/v1/marketing/consents` | Upsert Consent |
 | `GET` | `/api/v1/marketing/suppression-check` | Check Suppression |
 
@@ -120,8 +122,10 @@ curl -s http://localhost:8000/api/v1/auth/me \
 
 | Method | Path | Summary |
 |---|---|---|
+| `GET` | `/api/v1/inventory` | List Inventory Items |
 | `POST` | `/api/v1/inventory` | Create Inventory Item |
 | `POST` | `/api/v1/inventory/{item_id}/reserve` | Reserve Stock |
+| `GET` | `/api/v1/purchase-orders` | List Purchase Orders |
 | `POST` | `/api/v1/purchase-orders` | Create Purchase Order |
 
 ## Knowledge & Documents
@@ -150,9 +154,12 @@ curl -s http://localhost:8000/api/v1/auth/me \
 |---|---|---|
 | `GET` | `/api/v1/hr/employees` | List Employees |
 | `POST` | `/api/v1/hr/employees` | Create Employee |
+| `GET` | `/api/v1/hr/leave` | List Leave Requests |
 | `POST` | `/api/v1/hr/leave` | Request Leave |
 | `POST` | `/api/v1/hr/leave/{leave_id}/decide` | Decide Leave |
+| `GET` | `/api/v1/projects` | List Projects |
 | `POST` | `/api/v1/projects` | Create Project |
+| `GET` | `/api/v1/projects/{project_id}/tasks` | List Project Tasks |
 | `POST` | `/api/v1/projects/{project_id}/tasks` | Create Project Task |
 
 ## Reports & Observability

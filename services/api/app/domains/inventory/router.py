@@ -54,6 +54,19 @@ class PurchaseOrderResponse(BaseModel):
     version: int
 
 
+@router.get("/inventory", response_model=list[InventoryItemResponse])
+def list_inventory_items(
+    principal: Principal = Depends(require_permission("inventory:write")),
+    db: Session = Depends(get_db),
+) -> list[InventoryItemResponse]:
+    rows = db.execute(
+        select(InventoryItem)
+        .where(InventoryItem.tenant_id == principal.tenant_id)
+        .order_by(InventoryItem.sku.asc())
+    ).scalars().all()
+    return [InventoryItemResponse.model_validate(i) for i in rows]
+
+
 @router.post("/inventory", response_model=InventoryItemResponse, status_code=201)
 def create_inventory_item(
     body: InventoryItemCreate,
@@ -111,6 +124,19 @@ def reserve_stock(
     )
     db.commit()
     return InventoryItemResponse.model_validate(item)
+
+
+@router.get("/purchase-orders", response_model=list[PurchaseOrderResponse])
+def list_purchase_orders(
+    principal: Principal = Depends(require_permission("procurement:write")),
+    db: Session = Depends(get_db),
+) -> list[PurchaseOrderResponse]:
+    rows = db.execute(
+        select(PurchaseOrder)
+        .where(PurchaseOrder.tenant_id == principal.tenant_id)
+        .order_by(PurchaseOrder.created_at.desc())
+    ).scalars().all()
+    return [PurchaseOrderResponse.model_validate(po) for po in rows]
 
 
 @router.post("/purchase-orders", response_model=PurchaseOrderResponse, status_code=201)

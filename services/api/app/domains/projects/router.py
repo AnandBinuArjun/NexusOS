@@ -82,6 +82,31 @@ class LeaveResponse(BaseModel):
     decided_by: str | None
 
 
+@router.get("/projects", response_model=list[ProjectResponse])
+def list_projects(
+    principal: Principal = Depends(require_permission("projects:write")),
+    db: Session = Depends(get_db),
+) -> list[ProjectResponse]:
+    rows = db.execute(
+        select(Project).where(Project.tenant_id == principal.tenant_id).order_by(Project.created_at.desc())
+    ).scalars().all()
+    return [ProjectResponse.model_validate(p) for p in rows]
+
+
+@router.get("/projects/{project_id}/tasks", response_model=list[TaskResponse])
+def list_project_tasks(
+    project_id: str,
+    principal: Principal = Depends(require_permission("projects:write")),
+    db: Session = Depends(get_db),
+) -> list[TaskResponse]:
+    rows = db.execute(
+        select(ProjectTask)
+        .where(ProjectTask.tenant_id == principal.tenant_id, ProjectTask.project_id == project_id)
+        .order_by(ProjectTask.created_at.desc())
+    ).scalars().all()
+    return [TaskResponse.model_validate(t) for t in rows]
+
+
 @router.post("/projects", response_model=ProjectResponse, status_code=201)
 def create_project(
     body: ProjectCreate,
@@ -160,6 +185,19 @@ def list_employees(
         select(HREmployee).where(HREmployee.tenant_id == principal.tenant_id).order_by(HREmployee.full_name.asc())
     ).scalars().all()
     return [EmployeeResponse.model_validate(e) for e in rows]
+
+
+@router.get("/hr/leave", response_model=list[LeaveResponse])
+def list_leave_requests(
+    principal: Principal = Depends(require_permission("hr:read")),
+    db: Session = Depends(get_db),
+) -> list[LeaveResponse]:
+    rows = db.execute(
+        select(HRLeaveRequest)
+        .where(HRLeaveRequest.tenant_id == principal.tenant_id)
+        .order_by(HRLeaveRequest.created_at.desc())
+    ).scalars().all()
+    return [LeaveResponse.model_validate(lv) for lv in rows]
 
 
 @router.post("/hr/leave", response_model=LeaveResponse, status_code=201)
