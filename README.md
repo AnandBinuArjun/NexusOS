@@ -1,0 +1,2 @@
+# NexusOS — specification pack
+AI-native ERP, CRM and contact centre. This is a design specification, not implemented software. Start with AGENTS.md and ANTIGRAVITY_MASTER_PROMPT.md. Architecture defaults: TypeScript Next.js frontend, Python FastAPI modular monolith, PostgreSQL with pgvector, Redis, Temporal, S3-compatible storage, OIDC. AWS adapters are optional. Use synthetic demo data only. All phases require tests and review before production.

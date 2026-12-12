@@ -1,0 +1,76 @@
+"""Real PostgreSQL Row-Level Security (RLS) verification tests.
+
+Executed automatically in CI (.github/workflows/ci.yml) against pgvector/pgvector:pg16
+and locally whenever Docker/PostgreSQL is available.
+Marked @pytest.mark.postgres so local zero-dependency runs skip honestly without
+fabricating passing RLS results.
+"""
+
+from __future__ import annotations
+
+import os
+import uuid
+
+import pytest
+from sqlalchemy import create_engine, text
+
+pytestmark = pytest.mark.postgres
+
+
+def _app_engine():
+    url = os.environ.get("DATABASE_URL", "")
+    if not url.startswith("postgresql"):
+        pytest.skip("PostgreSQL DATABASE_URL not configured.")
+    return create_engine(url, future=True)
+
+
+def test_rls_denies_default_and_isolates_two_tenants():
+    engine = _app_engine()
+    tenant_a = str(uuid.uuid4())
+    tenant_b = str(uuid.uuid4())
+    acct_a = str(uuid.uuid4())
+    acct_b = str(uuid.uuid4())
+
+    with engine.begin() as conn:
+        # Role must NOT bypass RLS.
+        rolbypassrls = conn.execute(
+            text("SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user")
+        ).scalar_one()
+        assert rolbypassrls is False
+
+        conn.execute(
+            text("INSERT INTO tenants (id, slug, name) VALUES (:a, :sa, 'A'), (:b, :sb, 'B')"),
+            {"a": tenant_a, "sa": f"rls-a-{tenant_a[:8]}", "b": tenant_b, "sb": f"rls-b-{tenant_b[:8]}"},
+        )
+
+        # Set context to tenant A and insert account A.
+        conn.execute(text("SELECT set_config('app.current_tenant_id', :tid, true)"), {"tid": tenant_a})
+        conn.execute(
+            text("INSERT INTO accounts (id, tenant_id, name) VALUES (:id, :tid, 'Tenant A Co')"),
+            {"id": acct_a, "tid": tenant_a},
+        )
+
+        # Switch context to tenant B and insert account B.
+        conn.execute(text("SELECT set_config('app.current_tenant_id', :tid, true)"), {"tid": tenant_b})
+        conn.execute(
+            text("INSERT INTO accounts (id, tenant_id, name) VALUES (:id, :tid, 'Tenant B Co')"),
+            {"id": acct_b, "tid": tenant_b},
+        )
+
+        # While in tenant B context, tenant A account must be invisible.
+        visible = conn.execute(text("SELECT id::text FROM accounts")).scalars().all()
+        assert acct_b in visible
+        assert acct_a not in visible
+
+        # Reset context to empty: default deny must return zero rows.
+        conn.execute(text("SELECT set_config('app.current_tenant_id', '', true)"))
+        assert conn.execute(text("SELECT id FROM accounts")).all() == []
+
+
+def test_audit_events_is_append_only_for_app_role():
+    engine = _app_engine()
+    with engine.begin() as conn:
+        with pytest.raises(Exception):
+            conn.execute(text("UPDATE audit_events SET reason = 'tampered'"))
+        with pytest.raises(Exception):
+            conn.execute(text("DELETE FROM audit_events"))
