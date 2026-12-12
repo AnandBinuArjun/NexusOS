@@ -108,7 +108,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="brand-mark" aria-hidden="true">N</div>
           <div>
             <div className="brand-title">NexusOS</div>
-            <div style={{ fontSize: 11, color: "var(--muted)" }}>Phase 4 Workspace</div>
+            <div style={{ fontSize: 11, color: "var(--muted)" }}>Enterprise Workspace</div>
           </div>
         </div>
 
@@ -131,7 +131,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="nav-group" aria-label="Scheduled future modules">
-          <div className="nav-section-label">Scheduled (Not Built)</div>
+          <div className="nav-section-label">Planned Modules</div>
           {FUTURE_NAV.map((item) => (
             <div
               key={item.label}

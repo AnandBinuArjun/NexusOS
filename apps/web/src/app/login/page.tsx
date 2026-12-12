@@ -67,7 +67,7 @@ export default function LoginPage() {
           <div className="brand-mark" aria-hidden="true">N</div>
           <div>
             <h1 className="page-title" style={{ fontSize: 20 }}>NexusOS Sign In</h1>
-            <p className="page-subtitle">AI-Native Enterprise ERP &amp; CRM — Phase 1</p>
+            <p className="page-subtitle">AI-Native Enterprise ERP, CRM &amp; Business Automation</p>
           </div>
         </div>
 
