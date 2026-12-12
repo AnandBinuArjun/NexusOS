@@ -91,7 +91,25 @@ Evidence-based implementation matrix reflecting commit history and GitHub Action
 
 ## Screenshots
 
-Live browser screenshots are generated reproducibly via Playwright using [`scripts/capture_screenshots.ts`](scripts/capture_screenshots.ts). **No artificial or fabricated UI images are committed.** See [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md) for the capture workflow and current environment status (local Playwright browser binaries are pending installation).
+Real 1440×900 screenshots captured from the live running NexusOS application (synthetic demo data only — see [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md) for the full 15-screen gallery and reproducible capture script [`scripts/capture_screenshots.py`](scripts/capture_screenshots.py)):
+
+| Sign In (Local Dev Personas) | Enterprise Dashboard (Live Tenant Metrics) |
+|---|---|
+| ![NexusOS Sign In](docs/assets/screenshots/authentication/login.png) | ![NexusOS Dashboard](docs/assets/screenshots/dashboard/dashboard.png) |
+
+| CRM Leads (Deduplication & Filters) | Sales Pipeline (Decimal & `If-Match`) |
+|---|---|
+| ![NexusOS CRM Leads](docs/assets/screenshots/crm/leads.png) | ![NexusOS Pipeline](docs/assets/screenshots/crm/pipeline.png) |
+
+| Knowledge Base & ACLs | AI Gateway & Grounded Q&A |
+|---|---|
+| ![NexusOS Knowledge Base](docs/assets/screenshots/knowledge/knowledge.png) | ![NexusOS AI Gateway](docs/assets/screenshots/ai/ai-gateway.png) |
+
+| Workflow Runs & Kill Switch | Immutable Audit Log |
+|---|---|
+| ![NexusOS Workflow Runs](docs/assets/screenshots/automation/workflow-runs.png) | ![NexusOS Audit Log](docs/assets/screenshots/security/audit.png) |
+
+Browse all 15 captured screens in **[docs/SCREENSHOTS.md](docs/SCREENSHOTS.md)**.
 
 ---
 
