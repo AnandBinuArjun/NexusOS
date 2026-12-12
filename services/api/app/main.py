@@ -14,6 +14,7 @@ from app.audit.router import router as audit_router
 from app.core.config import get_settings
 from app.core.errors import ProblemError, problem_exception_handler, problem_response, validation_exception_handler
 from app.core.logging import configure_logging
+from app.core.rate_limit import SlidingWindowRateLimiter
 from app.db.base import Base, SessionLocal, engine
 from app.domains.compliance.router import router as compliance_router
 from app.domains.crm.router import router as crm_router
@@ -62,10 +63,26 @@ def create_app() -> FastAPI:
     app.add_exception_handler(ProblemError, problem_exception_handler)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, validation_exception_handler)  # type: ignore[arg-type]
 
+    rate_limiter = SlidingWindowRateLimiter(max_requests=240, window_seconds=60)
+
     @app.middleware("http")
     async def correlation_and_logging_middleware(request: Request, call_next):
         correlation_id = request.headers.get("X-Correlation-Id") or str(uuid.uuid4())
         request.state.correlation_id = correlation_id
+        if request.url.path not in {"/healthz", "/readyz"} and settings.environment != "test":
+            client_ip = request.client.host if request.client else "unknown"
+            tenant_hint = request.headers.get("X-Tenant-Id") or "no-tenant"
+            allowed, retry_after = rate_limiter.allow(f"{tenant_hint}:{client_ip}")
+            if not allowed:
+                resp = problem_response(
+                    request,
+                    status=429,
+                    title="Too Many Requests",
+                    detail="Rate limit exceeded. Retry after the indicated window.",
+                    error_type="https://nexusos.invalid/problems/rate-limited",
+                )
+                resp.headers["Retry-After"] = str(retry_after)
+                return resp
         start = time.perf_counter()
         try:
             response = await call_next(request)
