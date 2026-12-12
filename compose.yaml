@@ -19,6 +19,39 @@ services:
       timeout: 5s
       retries: 10
 
+  migrate:
+    build:
+      context: ./services/api
+      dockerfile: Dockerfile
+    container_name: nexusos-migrate
+    environment:
+      MIGRATION_DATABASE_URL: postgresql+psycopg://nexusos_migrator:${NEXUSOS_MIGRATOR_PASSWORD:-change_me_local_mig_pw}@postgres:5432/nexusos
+    volumes:
+      - ./migrations:/migrations:ro
+      - ./scripts:/scripts:ro
+    command: ["python", "/scripts/apply_migrations.py"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  seed:
+    build:
+      context: ./services/api
+      dockerfile: Dockerfile
+    container_name: nexusos-seed
+    profiles: ["dev-seed"]
+    environment:
+      ENVIRONMENT: local
+      DATABASE_URL: postgresql+psycopg://nexusos_app:${NEXUSOS_APP_PASSWORD:-change_me_local_app_pw}@postgres:5432/nexusos
+    volumes:
+      - ./scripts:/scripts:ro
+    command: ["python", "/scripts/seed_demo.py"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: "no"
+
   redis:
     image: redis:7-alpine
     container_name: nexusos-redis
@@ -77,8 +110,8 @@ services:
     ports:
       - "8000:8000"
     depends_on:
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
 

@@ -52,15 +52,12 @@ jobs:
         run: python -m pip install -r services/api/requirements.txt -r services/api/requirements-dev.txt
       - name: Ruff lint
         run: ruff check services/api tests scripts
-      - name: Initialize DB roles & run ALL SQL migrations (0001-0007)
+      - name: Initialize DB roles & apply all ordered SQL migrations
         env:
           PGPASSWORD: ci_pg_superuser_pw
         run: |
           psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d nexusos -f infra/compose/init-db.sql
-          for f in migrations/sql/*.sql; do
-            echo "Applying $f"
-            PGPASSWORD=change_me_local_mig_pw psql -v ON_ERROR_STOP=1 -h localhost -U nexusos_migrator -d nexusos -f "$f"
-          done
+          python scripts/apply_migrations.py
       - name: Verify OpenAPI contract paths & schemas
         run: python scripts/check_openapi_paths.py
       - name: Run unit, integration, security, Postgres RLS & AI eval tests

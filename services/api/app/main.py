@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import time
 import uuid
 
@@ -14,7 +15,7 @@ from app.audit.router import router as audit_router
 from app.core.config import get_settings
 from app.core.errors import ProblemError, problem_exception_handler, problem_response, validation_exception_handler
 from app.core.logging import configure_logging
-from app.core.rate_limit import SlidingWindowRateLimiter
+from app.core.rate_limit import RedisRateLimiter, SlidingWindowRateLimiter
 from app.db.base import Base, SessionLocal, engine
 from app.domains.compliance.router import router as compliance_router
 from app.domains.crm.router import router as crm_router
@@ -64,7 +65,22 @@ def create_app() -> FastAPI:
     app.add_exception_handler(ProblemError, problem_exception_handler)  # type: ignore[arg-type]
     app.add_exception_handler(RequestValidationError, validation_exception_handler)  # type: ignore[arg-type]
 
-    rate_limiter = SlidingWindowRateLimiter(max_requests=240, window_seconds=60)
+    redis_url = os.environ.get("REDIS_URL", "").strip()
+    rate_limiter: RedisRateLimiter | SlidingWindowRateLimiter = SlidingWindowRateLimiter(
+        max_requests=240, window_seconds=60
+    )
+    if redis_url:
+        try:
+            import redis as redis_pkg  # type: ignore[import-not-found]
+
+            rate_limiter = RedisRateLimiter(
+                redis_pkg.from_url(redis_url, socket_timeout=1.0),
+                max_requests=240,
+                window_seconds=60,
+            )
+            logger.info("Configured Redis-backed distributed rate limiter.")
+        except Exception as exc:
+            logger.warning("Redis client unavailable (%s); using in-process sliding-window rate limiter.", exc)
 
     @app.middleware("http")
     async def correlation_and_logging_middleware(request: Request, call_next):
