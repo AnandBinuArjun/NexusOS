@@ -11,7 +11,7 @@ permissions:
 jobs:
   playwright-e2e:
     name: Playwright E2E (Postgres + API + Web)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -61,7 +61,8 @@ jobs:
       - name: Install Web dependencies & Playwright Chromium
         run: |
           npm --prefix apps/web ci
-          npx --yes @playwright/test@1.51.1 install --with-deps chromium
+          npm install --no-save @playwright/test@1.51.1
+          npx playwright install --with-deps chromium
 
       - name: Initialize DB, migrate (0001-0010), and seed synthetic demo data
         env:
@@ -82,7 +83,7 @@ jobs:
             curl -sf http://127.0.0.1:8000/readyz && curl -sf http://127.0.0.1:3000/ > /dev/null && break
             sleep 2
           done
-          npx --yes @playwright/test@1.51.1 test --config=playwright.config.ts || (cat /tmp/api.log; cat /tmp/web.log; exit 1)
+          npx playwright test --config=playwright.config.ts || (cat /tmp/api.log; cat /tmp/web.log; exit 1)
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v4
