@@ -1,0 +1,94 @@
+name: NexusOS Browser E2E
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  playwright-e2e:
+    name: Playwright E2E (Postgres + API + Web)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: nexusos
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_pg_superuser_pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d nexusos"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      ENVIRONMENT: test
+      ALLOW_LOCAL_DEV_AUTH: "true"
+      LOCAL_DEV_JWT_SECRET: ci-only-secret-key-at-least-32-characters-long
+      DATABASE_URL: postgresql+psycopg://nexusos_app:change_me_local_app_pw@localhost:5432/nexusos
+      MIGRATION_DATABASE_URL: postgresql+psycopg://nexusos_migrator:change_me_local_mig_pw@localhost:5432/nexusos
+      REDIS_URL: redis://localhost:6379/0
+      CORS_ALLOWED_ORIGINS: http://localhost:3000
+      PUBLIC_APP_URL: http://localhost:3000
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8000/api/v1
+      PYTHONPATH: services/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Python dependencies
+        run: python -m pip install -r services/api/requirements.txt
+
+      - name: Install Web dependencies & Playwright Chromium
+        run: |
+          npm --prefix apps/web ci
+          npx --yes @playwright/test@1.51.1 install --with-deps chromium
+
+      - name: Initialize DB, migrate (0001-0010), and seed synthetic demo data
+        env:
+          PGPASSWORD: ci_pg_superuser_pw
+        run: |
+          psql -v ON_ERROR_STOP=1 -h localhost -U postgres -d nexusos -f infra/compose/init-db.sql
+          python scripts/apply_migrations.py
+          python scripts/seed_demo.py
+
+      - name: Build Next.js frontend
+        run: npm --prefix apps/web run build
+
+      - name: Start FastAPI & Next.js and execute Playwright E2E
+        run: |
+          uvicorn app.main:app --host 127.0.0.1 --port 8000 --app-dir services/api > /tmp/api.log 2>&1 &
+          npm --prefix apps/web run start -- -p 3000 > /tmp/web.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8000/readyz && curl -sf http://127.0.0.1:3000/ > /dev/null && break
+            sleep 2
+          done
+          npx --yes @playwright/test@1.51.1 test --config=playwright.config.ts || (cat /tmp/api.log; cat /tmp/web.log; exit 1)
+
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/

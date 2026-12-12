@@ -233,6 +233,20 @@ def get_current_user(
 ) -> User:
     if authorization:
         claims = decode_bearer_token(authorization)
+        settings = get_settings()
+        if settings.oidc_require_mfa:
+            amr = claims.get("amr") or []
+            acr = str(claims.get("acr") or "")
+            mfa_ok = ("mfa" in amr) or ("otp" in amr) or ("webauthn" in amr) or (
+                bool(settings.oidc_acr_values) and acr in settings.oidc_acr_values.split()
+            )
+            if not mfa_ok:
+                raise ProblemError(
+                    status=403,
+                    title="MFA Required",
+                    detail="Bearer token lacks required multi-factor authentication assurance.",
+                    error_type="https://nexusos.invalid/problems/oidc-mfa-required",
+                )
         subject = str(claims.get("sub") or "")
         if not subject:
             raise ProblemError(status=401, title="Unauthenticated", detail="Token missing 'sub' claim.")

@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     # Public Beta Controls
     registration_mode: Literal["open", "invite_only", "closed"] = "open"
     max_workspaces_per_user: int = Field(default=5, ge=1, le=100)
+    max_members_per_workspace: int = Field(default=50, ge=1, le=10000)
+    max_pending_invitations_per_workspace: int = Field(default=25, ge=1, le=1000)
 
     # Transactional Email (fail-closed 'disabled' unless explicitly authorised)
     email_provider: Literal["disabled", "sandbox", "resend"] = "sandbox"
@@ -52,36 +54,40 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_guards(self) -> Settings:
-        if self.environment == "production" and self.allow_local_dev_auth:
+        if self.environment not in {"staging", "production"}:
+            return self
+        env_label = self.environment.upper()
+        if self.allow_local_dev_auth:
             raise ValueError(
-                "SECURITY VIOLATION: ALLOW_LOCAL_DEV_AUTH must be false when ENVIRONMENT=production."
+                f"SECURITY VIOLATION: ALLOW_LOCAL_DEV_AUTH must be false when ENVIRONMENT={env_label}."
             )
-        if self.environment == "production" and self.database_url.startswith("sqlite"):
+        if self.database_url.startswith("sqlite"):
             raise ValueError(
-                "SECURITY VIOLATION: SQLite is prohibited in production; configure PostgreSQL with RLS."
+                f"SECURITY VIOLATION: SQLite is prohibited in {self.environment}; configure PostgreSQL with RLS."
             )
-        if self.environment == "production":
-            required_oidc = {
-                "OIDC_ISSUER": self.oidc_issuer,
-                "OIDC_JWKS_URL": self.oidc_jwks_url,
-                "OIDC_AUTHORIZATION_ENDPOINT": self.oidc_authorization_endpoint,
-                "OIDC_TOKEN_ENDPOINT": self.oidc_token_endpoint,
-                "OIDC_REDIRECT_URI": self.oidc_redirect_uri,
-            }
-            missing = [k for k, v in required_oidc.items() if not v]
-            if missing:
-                raise ValueError(
-                    f"Missing required production OIDC settings: {', '.join(missing)}."
-                )
-            non_https = [k for k, v in required_oidc.items() if not v.startswith("https://")]
-            if non_https:
-                raise ValueError(
-                    f"SECURITY VIOLATION: Production OIDC endpoints must use HTTPS: {', '.join(non_https)}."
-                )
-            if not self.oidc_client_id:
-                raise ValueError("OIDC_CLIENT_ID must be configured when ENVIRONMENT=production.")
-            if "*" in self.cors_origins_list:
-                raise ValueError("SECURITY VIOLATION: Wildcard CORS origin '*' is prohibited in production.")
+        required_oidc = {
+            "OIDC_ISSUER": self.oidc_issuer,
+            "OIDC_JWKS_URL": self.oidc_jwks_url,
+            "OIDC_AUTHORIZATION_ENDPOINT": self.oidc_authorization_endpoint,
+            "OIDC_TOKEN_ENDPOINT": self.oidc_token_endpoint,
+            "OIDC_REDIRECT_URI": self.oidc_redirect_uri,
+        }
+        missing = [k for k, v in required_oidc.items() if not v]
+        if missing:
+            raise ValueError(
+                f"Missing required {self.environment} OIDC settings: {', '.join(missing)}."
+            )
+        non_https = [k for k, v in required_oidc.items() if not v.startswith("https://")]
+        if non_https:
+            raise ValueError(
+                f"SECURITY VIOLATION: {env_label} OIDC endpoints must use HTTPS: {', '.join(non_https)}."
+            )
+        if not self.oidc_client_id:
+            raise ValueError(f"OIDC_CLIENT_ID must be configured when ENVIRONMENT={env_label}.")
+        if "*" in self.cors_origins_list:
+            raise ValueError(f"SECURITY VIOLATION: Wildcard CORS origin '*' is prohibited in {self.environment}.")
+        if not self.public_app_url.startswith("https://"):
+            raise ValueError(f"SECURITY VIOLATION: PUBLIC_APP_URL must use HTTPS in {self.environment}.")
         return self
 
     @property

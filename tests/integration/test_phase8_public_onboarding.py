@@ -94,7 +94,19 @@ def test_invitation_hashed_single_use_replay_and_rbac(test_db_session):
         assert row.token_hash != raw_token
         assert len(row.token_hash) == 64
 
-        # First accept succeeds.
+        # Wrong recipient email MUST be rejected (403).
+        with pytest.raises(ProblemError) as wrong_user:
+            accept_invitation(
+                request=_req(),
+                body=InvitationAcceptRequest(invitation_token=raw_token),
+                user=_user(db, "dev|bob-acme-sales", "bob@acme.demo.invalid"),
+                db=db,
+            )
+        assert wrong_user.value.status == 403
+
+        # Matching recipient accept succeeds.
+        row.email = dave.email
+        db.commit()
         accepted = accept_invitation(
             request=_req(),
             body=InvitationAcceptRequest(invitation_token=raw_token),
@@ -127,6 +139,7 @@ def test_expired_invitation_is_rejected(test_db_session):
             db=db,
         )
         row = db.execute(select(TenantInvitation).where(TenantInvitation.id == inv.id)).scalar_one()
+        row.email = dave.email
         row.expires_at = datetime.now(timezone.utc) - timedelta(minutes=5)
         db.commit()
 
