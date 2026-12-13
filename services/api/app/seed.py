@@ -195,6 +195,7 @@ def seed_database(db: Session) -> dict[str, str]:
     eva = _ensure_user("dev|eva-multi-admin", "eva@multi.demo.invalid", "Eva Brooks")
 
     def _ensure_membership(tenant: Tenant, user: User, role_code: str) -> None:
+        set_tenant_context(db, tenant.id, user_id=user.id)
         m = db.execute(
             select(Membership).where(Membership.tenant_id == tenant.id, Membership.user_id == user.id)
         ).scalar_one_or_none()
@@ -218,6 +219,7 @@ def seed_database(db: Session) -> dict[str, str]:
     _ensure_membership(globex, eva, "auditor")
 
     def _ensure_default_workflow(tenant: Tenant) -> None:
+        set_tenant_context(db, tenant.id)
         wf = db.execute(
             select(Workflow).where(Workflow.tenant_id == tenant.id, Workflow.slug == "enquiry-to-invoice")
         ).scalar_one_or_none()
@@ -250,6 +252,9 @@ def seed_database(db: Session) -> dict[str, str]:
 
     _ensure_default_workflow(acme)
     _ensure_default_workflow(globex)
+
+    # Restore Acme tenant context for Acme integrations, docs, ACLs, chunks, and tickets.
+    set_tenant_context(db, acme.id, user_id=alice.id)
 
     # Seed Phase 4 mock integration connections (honestly labelled mode='mock')
     for provider, label in [
@@ -425,6 +430,7 @@ def seed_database(db: Session) -> dict[str, str]:
             after_snapshot={"slug": acme.slug},
             outbox_payload={"tenant_slug": acme.slug},
         )
+        db.flush()
 
     # Seed Globex demo records (completely isolated second tenant)
     set_tenant_context(db, globex.id, user_id=dave.id)
@@ -488,6 +494,7 @@ def seed_database(db: Session) -> dict[str, str]:
             after_snapshot={"slug": globex.slug},
             outbox_payload={"tenant_slug": globex.slug},
         )
+        db.flush()
 
     db.commit()
     return {"acme_id": acme.id, "globex_id": globex.id}

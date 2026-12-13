@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability Disclosure (Private)
+    url: https://github.com/AnandBinuArjun/NexusOS/blob/main/SECURITY.md
+    about: Please do NOT open public issues for security vulnerabilities. Email ANANDBINUARJUN@ZOHOMAIL.EU privately.
+  - name: Documentation & Release Status
+    url: https://github.com/AnandBinuArjun/NexusOS/blob/main/docs/INDEX.md
+    about: Browse architecture, API reference, setup guides, and evidence-based release status.

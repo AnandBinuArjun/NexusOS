@@ -199,6 +199,22 @@ def create_invitation(
     if role is None:
         raise ProblemError(status=422, title="Invalid Role", detail=f"Role '{body.role_code}' does not exist.")
 
+    settings = get_settings()
+    pending_count = len(
+        db.execute(
+            select(TenantInvitation.id).where(
+                TenantInvitation.tenant_id == principal.tenant_id,
+                TenantInvitation.status == "pending",
+            )
+        ).scalars().all()
+    )
+    if pending_count >= settings.max_pending_invitations_per_workspace:
+        raise ProblemError(
+            status=429,
+            title="Invitation Quota Exceeded",
+            detail=f"Workspace has reached the maximum of {settings.max_pending_invitations_per_workspace} pending invitations.",
+        )
+
     raw_token = secrets.token_urlsafe(32)
     inv = TenantInvitation(
         tenant_id=principal.tenant_id,
@@ -268,6 +284,15 @@ def accept_invitation(
         raise ProblemError(status=404, title="Invitation Not Found", detail="Invalid invitation token.")
     if inv.status != "pending":
         raise ProblemError(status=409, title="Invitation Already Used", detail=f"Invitation is '{inv.status}'.")
+
+    # Bind invitation strictly to the intended verified email address.
+    if inv.email.strip().lower() != user.email.strip().lower():
+        raise ProblemError(
+            status=403,
+            title="Invitation Email Mismatch",
+            detail="This invitation was issued to a different email address.",
+            error_type="https://nexusos.invalid/problems/invitation-email-mismatch",
+        )
 
     now = datetime.now(timezone.utc)
     exp = inv.expires_at if inv.expires_at.tzinfo is not None else inv.expires_at.replace(tzinfo=timezone.utc)

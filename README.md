@@ -11,14 +11,16 @@
 
 <p align="center">
   <a href="https://github.com/AnandBinuArjun/NexusOS/actions/workflows/ci.yml"><img src="https://github.com/AnandBinuArjun/NexusOS/actions/workflows/ci.yml/badge.svg" alt="NexusOS CI"/></a>
+  <a href="https://github.com/AnandBinuArjun/NexusOS/actions/workflows/e2e.yml"><img src="https://github.com/AnandBinuArjun/NexusOS/actions/workflows/e2e.yml/badge.svg" alt="NexusOS Browser E2E"/></a>
+  <a href="https://github.com/AnandBinuArjun/NexusOS/actions/workflows/docs.yml"><img src="https://github.com/AnandBinuArjun/NexusOS/actions/workflows/docs.yml/badge.svg" alt="Documentation Checks"/></a>
   <img src="https://img.shields.io/badge/Python-3.12-2563EB?logo=python&logoColor=white" alt="Python 3.12"/>
   <img src="https://img.shields.io/badge/FastAPI-0.115+-0F766E?logo=fastapi&logoColor=white" alt="FastAPI"/>
-  <img src="https://img.shields.io/badge/Next.js-15-0F172A?logo=nextdotjs&logoColor=white" alt="Next.js 15"/>
+  <img src="https://img.shields.io/badge/Next.js-15.5.29-0F172A?logo=nextdotjs&logoColor=white" alt="Next.js 15.5.29"/>
   <img src="https://img.shields.io/badge/React-19-2563EB?logo=react&logoColor=white" alt="React 19"/>
   <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white" alt="TypeScript 5.7"/>
   <img src="https://img.shields.io/badge/PostgreSQL-16%20+%20pgvector-336791?logo=postgresql&logoColor=white" alt="PostgreSQL 16 + pgvector"/>
   <img src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose"/>
-  <img src="https://img.shields.io/badge/OpenAPI-75%20ops-6BA539?logo=openapiinitiative&logoColor=white" alt="OpenAPI 75 operations"/>
+  <img src="https://img.shields.io/badge/OpenAPI-103%20ops-6BA539?logo=openapiinitiative&logoColor=white" alt="OpenAPI 103 operations"/>
   <img src="https://img.shields.io/badge/Licence-Not%20Yet%20Assigned-D97706" alt="Licence Not Yet Assigned"/>
   <a href="https://github.com/AnandBinuArjun/NexusOS/issues"><img src="https://img.shields.io/github/issues/AnandBinuArjun/NexusOS" alt="GitHub Issues"/></a>
   <a href="https://github.com/AnandBinuArjun/NexusOS/pulls"><img src="https://img.shields.io/github/issues-pr/AnandBinuArjun/NexusOS" alt="GitHub Pull Requests"/></a>
@@ -73,19 +75,20 @@ Evidence-based implementation matrix reflecting commit history and GitHub Action
 | **CRM** | Accounts, contacts, deduplicated leads, opportunities, stage history, activities | Implemented and verified (CI + unit/sync) | [DOMAIN_MODULES.md](DOMAIN_MODULES.md) |
 | **Sales** | Multi-line quotes (server `Decimal` calc), discount tiers, orders, idempotent acceptance | Implemented and verified (CI + unit/sync) | [DOMAIN_MODULES.md](DOMAIN_MODULES.md) |
 | **Finance** | Draft invoices, balanced double-entry journals, immutable reversals | Implemented and verified (CI + unit/sync) | [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) |
-| **Inventory** | SKUs & atomic stock reservations preventing negative available stock | Implemented and verified (API only) | [DOMAIN_MODULES.md](DOMAIN_MODULES.md) |
-| **Procurement** | Draft purchase orders | Partially implemented | [DOMAIN_MODULES.md](DOMAIN_MODULES.md) |
-| **Projects** | Project/task/timesheet billing integration | Planned | [DOMAIN_MODULES.md](DOMAIN_MODULES.md) |
-| **HR & Payroll** | Employee/leave/payroll boundary (no autonomous hiring/disbursement) | Planned | [COMPLIANCE.md](COMPLIANCE.md) |
+| **Inventory** | SKUs & atomic stock reservations preventing negative available stock (`/inventory`) | Implemented and verified (API + UI) | [DOMAIN_MODULES.md](DOMAIN_MODULES.md) |
+| **Procurement** | Draft supplier purchase orders (`/inventory`) | Partially implemented (API + UI) | [DOMAIN_MODULES.md](DOMAIN_MODULES.md) |
+| **Projects** | Projects & task tracking linked to CRM accounts (`/projects`) | Implemented (API + UI) | [DOMAIN_MODULES.md](DOMAIN_MODULES.md) |
+| **HR & Leave** | Segregated employee directory & leave approvals (`/hr`; payroll disabled) | Implemented (API + UI; payroll disabled) | [COMPLIANCE.md](COMPLIANCE.md) |
 | **Contact Centre** | Per-tenant HMAC webhooks, replay guard, dedupe, conversations, human takeover | Sandbox integration | [CONTACT_CENTER.md](CONTACT_CENTER.md) |
 | **Knowledge Base** | Quarantine scan (EICAR/PE), safe extractors (TXT/MD/CSV/HTML), ACLs, revocation | Partially implemented | [RAG_ARCHITECTURE.md](RAG_ARCHITECTURE.md) |
 | **AI Gateway** | Provider registry (Bedrock, OpenAI, Anthropic, Ollama, local fallback), circuit breakers | Partially implemented | [AI_AGENTS.md](AI_AGENTS.md) |
 | **RAG** | ACL pre-filtered retrieval, citations, abstention, prompt-injection scan, RRF helpers | Partially implemented | [RAG_ARCHITECTURE.md](RAG_ARCHITECTURE.md) |
 | **Automation** | Versioned recipes, DB state machine, kill switch, DAG validator (`POST /workflows/validate`) | Partially implemented (Temporal worker planned) | [AUTOMATION_ENGINE.md](AUTOMATION_ENGINE.md) |
 | **Approvals** | Bound `R2`/`R3` approvals, SHA-256 `action_hash`, SoD enforcement, expiry | Implemented and verified | [AI_GOVERNANCE.md](AI_GOVERNANCE.md) |
-| **Compliance** | Marketing consent/suppression & GDPR/DPDP DSR with legal-hold blocking | Implemented and verified (readiness only) | [COMPLIANCE.md](COMPLIANCE.md) |
+| **Compliance** | Marketing consent/suppression & GDPR/DPDP DSR with legal-hold blocking (`/compliance`) | Implemented (API + UI; readiness only) | [COMPLIANCE.md](COMPLIANCE.md) |
 | **Analytics** | Tenant-scoped live reporting overview & observability counters | Partially implemented | [OBSERVABILITY.md](OBSERVABILITY.md) |
-| **Security** | `HttpOnly` cookie sessions, CSRF, revocation, rate limiter, SSRF guard, `FORCE RLS` | Implemented and verified (CI Postgres) | [SECURITY.md](SECURITY.md) |
+| **Onboarding & Teams** | Public landing (`/`), `/signup`, `/auth/callback`, 3-step `/onboarding`, email-bound single-use invitations, member roles, quotas & lifecycle | Implemented (RS256 local IdP + Playwright E2E CI) | [STAGING_OIDC_AND_INFRA_GUIDE.md](docs/STAGING_OIDC_AND_INFRA_GUIDE.md) |
+| **Security** | `HttpOnly` cookie sessions, CSRF, CSP/HSTS, fail-closed `staging`/`production` guards, bearer MFA check, rate limiter, SSRF guard, `FORCE RLS` (`0001`–`0010`) | Implemented and verified (CI Postgres + E2E) | [SECURITY.md](SECURITY.md) |
 
 ---
 
@@ -190,12 +193,12 @@ See [SECURITY.md](SECURITY.md) and [docs/security/THREAT_MODEL.md](docs/security
 
 | Layer | Technologies |
 |---|---|
-| **Frontend** | Next.js `15.1.6`, React `19.0.0`, TypeScript `5.7.3`, Lucide React `0.469.0`, CSS semantic design tokens |
-| **Backend** | Python `3.12`, FastAPI `0.115.6`+, Pydantic `2.10.4`+, SQLAlchemy `2.0.36`+, `psycopg[binary]`, `PyJWT`, `cryptography`, `email-validator` |
-| **Data & Storage** | PostgreSQL 16 + `pgvector` (`FORCE RLS`), Redis 7 (Compose), MinIO S3-compatible storage (Compose) |
+| **Frontend** | Next.js `15.5.29` (32 static routes), React `19.0.0`, TypeScript `5.7.3`, Lucide React `0.469.0`, CSS semantic design tokens |
+| **Backend** | Python `3.12`, FastAPI `0.115.6`, Pydantic `2.10.4`+, SQLAlchemy `2.0.36`+, `psycopg[binary]`, `PyJWT 2.15.0`, `cryptography 50.0.2`, `email-validator` |
+| **Data & Storage** | PostgreSQL 16 + `pgvector` (10 ordered migrations `0001`–`0010`, `FORCE RLS`), Redis 7 (Compose), MinIO S3-compatible storage (Compose) |
 | **Workflows** | Temporal-compatible workflow contract (`services/worker/workflows.py`) + PostgreSQL state machine |
-| **Infrastructure & CI** | Docker Compose, GitHub Actions (`ci.yml`, `docs.yml`), Terraform AWS skeleton (not applied) |
-| **Testing** | `pytest`, `ruff`, `pip-audit`, Playwright E2E smoke suite (`tests/e2e/smoke.spec.ts`) |
+| **Infrastructure & CI** | Docker Compose, GitHub Actions (`ci.yml`, `e2e.yml`, `docs.yml`), Dependabot, Terraform AWS staging/prod skeleton (not applied) |
+| **Testing** | `pytest`, `ruff`, `pip-audit` (strict gate), `npm audit` (critical gate), Playwright E2E CI (`smoke.spec.ts`, `onboarding.spec.ts`) |
 
 ---
 
@@ -211,7 +214,7 @@ cd NexusOS
 # Run all local Python tests (SQLite app-layer mode)
 python -m pytest tests/unit tests/integration tests/security tests/ai_eval -m "not postgres" -v
 
-# Check OpenAPI contract (75 operations)
+# Check OpenAPI contract (103 operations across 18 groups)
 python scripts/check_openapi_paths.py
 
 # Start API & Web (Windows PowerShell)
@@ -230,6 +233,7 @@ Browse the complete index at [docs/INDEX.md](docs/INDEX.md):
 
 - **Getting Started:** [Quick Start](docs/QUICK_START.md) · [Screenshots](docs/SCREENSHOTS.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Known Limitations](docs/KNOWN_LIMITATIONS.md)
 - **Architecture & Contracts:** [Architecture](ARCHITECTURE.md) · [API Reference](docs/API_REFERENCE.md) · [Database Schema](DATABASE_SCHEMA.md) · [Feature Matrix](docs/FEATURE_MATRIX.md) · [ADRs](docs/adr/ADR-0001-modular-monolith-and-repo-layout.md)
+- **Release & Staging:** [Release Gate Matrix](docs/audit/FINAL_PRODUCTION_RELEASE_MATRIX.md) · [Owner Actions Required](docs/audit/OWNER_ACTIONS_REQUIRED.md) · [Staging OIDC & Infra Guide](docs/STAGING_OIDC_AND_INFRA_GUIDE.md) · [Release Blockers](docs/audit/RELEASE_BLOCKERS.md)
 - **Audit & Operations:** [Repository Audit](docs/audit/REPOSITORY_AUDIT.md) · [Implementation Status](docs/audit/IMPLEMENTATION_STATUS.md) · [Threat Model](docs/security/THREAT_MODEL.md) · [Backup & Restore](docs/runbooks/BACKUP_AND_RESTORE.md) · [Incident Response](docs/runbooks/INCIDENT_RESPONSE.md) · [Documentation Audit](docs/DOCUMENTATION_AUDIT_REPORT.md)
 
 ---
