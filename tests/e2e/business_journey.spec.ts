@@ -53,7 +53,7 @@ test.describe("Extended Business Modules & Cross-Tenant Isolation E2E", () => {
 
     // Cross-tenant API denial check: Alice (acme-demo) cannot switch to globex-demo.
     const status = await page.evaluate(async () => {
-      const res = await fetch("http://localhost:8000/api/v1/crm/accounts", {
+      const res = await fetch("http://localhost:8000/api/v1/accounts", {
         credentials: "include",
         headers: { "X-Tenant-Id": "globex-demo" },
       });
