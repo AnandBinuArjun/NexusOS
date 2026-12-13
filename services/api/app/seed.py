@@ -430,6 +430,7 @@ def seed_database(db: Session) -> dict[str, str]:
             after_snapshot={"slug": acme.slug},
             outbox_payload={"tenant_slug": acme.slug},
         )
+        db.flush()
 
     # Seed Globex demo records (completely isolated second tenant)
     set_tenant_context(db, globex.id, user_id=dave.id)
@@ -493,6 +494,7 @@ def seed_database(db: Session) -> dict[str, str]:
             after_snapshot={"slug": globex.slug},
             outbox_payload={"tenant_slug": globex.slug},
         )
+        db.flush()
 
     db.commit()
     return {"acme_id": acme.id, "globex_id": globex.id}
