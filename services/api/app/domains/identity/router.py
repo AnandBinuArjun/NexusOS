@@ -320,7 +320,8 @@ def oidc_callback(
 
     from app.core.auth import decode_bearer_token
 
-    claims = decode_bearer_token(f"Bearer {id_token}")
+    id_aud = settings.oidc_id_token_audience or settings.oidc_audience
+    claims = decode_bearer_token(f"Bearer {id_token}", audience_override=id_aud)
     if expected_nonce and not verify_oidc_state(expected_nonce, str(claims.get("nonce") or "")):
         raise ProblemError(
             status=401,

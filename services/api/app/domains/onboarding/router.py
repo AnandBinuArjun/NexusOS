@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.audit.service import record_audit_and_outbox
@@ -103,6 +104,9 @@ def create_workspace(
             detail="Slug must be 4-64 lowercase alphanumeric characters or hyphens.",
         )
 
+    # Serialize concurrent workspace creations for the same user on PostgreSQL to enforce quota atomically.
+    db.execute(select(User.id).where(User.id == user.id).with_for_update()).scalar_one_or_none()
+
     settings = get_settings()
     active_count = len(
         db.execute(
@@ -138,7 +142,15 @@ def create_workspace(
         base_currency=body.base_currency.strip().upper(),
     )
     db.add(tenant)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise ProblemError(
+            status=409,
+            title="Workspace Slug Taken",
+            detail=f"Workspace slug '{slug}' is already in use.",
+        ) from exc
 
     set_tenant_context(db, tenant.id, user_id=user.id)
     db.add(Membership(tenant_id=tenant.id, user_id=user.id, role_id=admin_role.id, status="active"))
@@ -198,6 +210,9 @@ def create_invitation(
     role = db.execute(select(Role).where(Role.code == body.role_code)).scalar_one_or_none()
     if role is None:
         raise ProblemError(status=422, title="Invalid Role", detail=f"Role '{body.role_code}' does not exist.")
+
+    # Lock tenant row on PostgreSQL to prevent concurrent requests from bypassing pending-invitation quota.
+    db.execute(select(Tenant.id).where(Tenant.id == principal.tenant_id).with_for_update()).scalar_one_or_none()
 
     settings = get_settings()
     pending_count = len(
@@ -278,7 +293,9 @@ def accept_invitation(
 ) -> InvitationAcceptResponse:
     """Redeem a single-use invitation token into a verified active tenant membership."""
     inv = db.execute(
-        select(TenantInvitation).where(TenantInvitation.token_hash == _hash_token(body.invitation_token))
+        select(TenantInvitation)
+        .where(TenantInvitation.token_hash == _hash_token(body.invitation_token))
+        .with_for_update()
     ).scalar_one_or_none()
     if inv is None:
         raise ProblemError(status=404, title="Invitation Not Found", detail="Invalid invitation token.")
@@ -421,11 +438,13 @@ def update_member_role(
     if old_role.code == "tenant_admin" and new_role.code != "tenant_admin":
         admin_count = len(
             db.execute(
-                select(Membership.id).where(
+                select(Membership.id)
+                .where(
                     Membership.tenant_id == principal.tenant_id,
                     Membership.role_id == old_role.id,
                     Membership.status == "active",
                 )
+                .with_for_update()
             ).scalars().all()
         )
         if admin_count <= 1:
@@ -474,11 +493,13 @@ def deactivate_member(
     if role.code == "tenant_admin":
         admin_count = len(
             db.execute(
-                select(Membership.id).where(
+                select(Membership.id)
+                .where(
                     Membership.tenant_id == principal.tenant_id,
                     Membership.role_id == role.id,
                     Membership.status == "active",
                 )
+                .with_for_update()
             ).scalars().all()
         )
         if admin_count <= 1:
