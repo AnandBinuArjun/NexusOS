@@ -123,3 +123,52 @@ def test_rls_isolates_tenant_invitations():
 
         conn.execute(text("SELECT set_config('app.current_tenant_id', '', true)"))
         assert conn.execute(text("SELECT id FROM tenant_invitations")).all() == []
+
+
+def test_postgres_atomic_invitation_redemption_single_use():
+    engine = _app_engine()
+    tenant_id = str(uuid.uuid4())
+    user_id = str(uuid.uuid4())
+    inv_id = str(uuid.uuid4())
+    tok_hash = uuid.uuid4().hex + uuid.uuid4().hex
+
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO tenants (id, slug, name) VALUES (:id, :slug, 'Atomic Org')"),
+            {"id": tenant_id, "slug": f"atom-{tenant_id[:8]}"},
+        )
+        conn.execute(
+            text(
+                "INSERT INTO users (id, oidc_subject, email, full_name, status) "
+                "VALUES (:id, :sub, :em, 'Atomic User', 'active')"
+            ),
+            {"id": user_id, "sub": f"oidc|{user_id}", "em": f"atom-{user_id[:8]}@example.com"},
+        )
+        conn.execute(text("SELECT set_config('app.current_tenant_id', :tid, true)"), {"tid": tenant_id})
+        conn.execute(
+            text(
+                "INSERT INTO tenant_invitations (id, tenant_id, email, role_code, token_hash, invited_by, status, expires_at) "
+                "VALUES (:id, :tid, 'target@example.com', 'auditor', :th, :ub, 'pending', now() + interval '7 days')"
+            ),
+            {"id": inv_id, "tid": tenant_id, "th": tok_hash, "ub": user_id},
+        )
+
+        # First conditional redemption succeeds exactly once.
+        first = conn.execute(
+            text(
+                "UPDATE tenant_invitations SET status = 'accepted', accepted_by = :ub, accepted_at = now() "
+                "WHERE token_hash = :th AND status = 'pending' RETURNING id::text"
+            ),
+            {"th": tok_hash, "ub": user_id},
+        ).scalar_one_or_none()
+        assert first == inv_id
+
+        # Second conditional redemption updates 0 rows (single-use enforced in DB).
+        second = conn.execute(
+            text(
+                "UPDATE tenant_invitations SET status = 'accepted', accepted_by = :ub, accepted_at = now() "
+                "WHERE token_hash = :th AND status = 'pending' RETURNING id::text"
+            ),
+            {"th": tok_hash, "ub": user_id},
+        ).scalar_one_or_none()
+        assert second is None

@@ -132,7 +132,7 @@ def create_local_dev_token(*, oidc_subject: str, email: str, expires_minutes: in
     return jwt.encode(payload, settings.local_dev_jwt_secret, algorithm="HS256")
 
 
-def decode_bearer_token(authorization: str | None) -> dict:
+def decode_bearer_token(authorization: str | None, *, audience_override: str | None = None) -> dict:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise ProblemError(
             status=401,
@@ -150,13 +150,14 @@ def decode_bearer_token(authorization: str | None) -> dict:
         )
 
     settings = get_settings()
+    expected_aud = audience_override or settings.oidc_audience
     try:
         if settings.allow_local_dev_auth and settings.environment in {"local", "test"}:
             return jwt.decode(
                 token,
                 settings.local_dev_jwt_secret,
                 algorithms=["HS256"],
-                audience=settings.oidc_audience,
+                audience=expected_aud,
                 issuer=settings.local_dev_jwt_issuer,
             )
         if not settings.oidc_jwks_url or not settings.oidc_issuer:
@@ -170,7 +171,7 @@ def decode_bearer_token(authorization: str | None) -> dict:
             token,
             signing_key.key,
             algorithms=["RS256", "ES256"],
-            audience=settings.oidc_audience,
+            audience=expected_aud,
             issuer=settings.oidc_issuer,
         )
     except ProblemError:

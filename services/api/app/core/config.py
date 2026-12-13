@@ -27,6 +27,7 @@ class Settings(BaseSettings):
 
     oidc_issuer: str = ""
     oidc_audience: str = "nexusos-api"
+    oidc_id_token_audience: str = ""
     oidc_jwks_url: str = ""
     oidc_authorization_endpoint: str = ""
     oidc_token_endpoint: str = ""
