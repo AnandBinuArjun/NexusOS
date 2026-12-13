@@ -23,7 +23,7 @@ from app.core.oidc_pkce import build_oidc_authorization_request, verify_oidc_sta
 from app.core.ssrf import build_safe_http_client, validate_outbound_url
 from app.core.config import get_settings
 from app.core.errors import ProblemError
-from app.db.base import get_db, set_tenant_context
+from app.db.base import get_db, set_tenant_context, set_user_context
 from app.db.models import Membership, Permission, Role, RolePermission, Tenant, User, UserSession
 
 router = APIRouter(tags=["Identity"])
@@ -86,26 +86,33 @@ def list_dev_personas(db: Session = Depends(get_db)) -> dict:
             title="Not Found",
             detail="Dev personas endpoint is disabled in this environment.",
         )
-    rows = db.execute(
-        select(User, Tenant, Role)
-        .join(Membership, Membership.user_id == User.id)
-        .join(Tenant, Tenant.id == Membership.tenant_id)
-        .join(Role, Role.id == Membership.role_id)
-        .where(User.status == "active", Membership.status == "active")
-        .order_by(Tenant.slug.asc(), User.email.asc())
-    ).all()
+    users = db.execute(
+        select(User).where(User.status == "active").order_by(User.email.asc())
+    ).scalars().all()
+    personas: list[dict[str, str]] = []
+    for u in users:
+        set_user_context(db, u.id)
+        rows = db.execute(
+            select(Tenant, Role)
+            .join(Membership, Membership.tenant_id == Tenant.id)
+            .join(Role, Role.id == Membership.role_id)
+            .where(Membership.user_id == u.id, Membership.status == "active", Tenant.status == "active")
+            .order_by(Tenant.slug.asc())
+        ).all()
+        for t, r in rows:
+            personas.append(
+                {
+                    "email": u.email,
+                    "full_name": u.full_name,
+                    "tenant_slug": t.slug,
+                    "tenant_name": t.name,
+                    "role_code": r.code,
+                }
+            )
+    personas.sort(key=lambda p: (p["tenant_slug"], p["email"]))
     return {
         "environment_notice": "LOCAL DEV / TEST ONLY — SYNTHETIC DEMO DATA",
-        "personas": [
-            {
-                "email": u.email,
-                "full_name": u.full_name,
-                "tenant_slug": t.slug,
-                "tenant_name": t.name,
-                "role_code": r.code,
-            }
-            for u, t, r in rows
-        ],
+        "personas": personas,
     }
 
 
@@ -122,6 +129,7 @@ def issue_dev_token(body: DevTokenRequest, response: Response, db: Session = Dep
     user = db.execute(select(User).where(User.email == body.email.strip().lower())).scalar_one_or_none()
     if user is None or user.status != "active":
         raise ProblemError(status=404, title="Not Found", detail="Demo user not found.")
+    set_user_context(db, user.id)
     memberships = db.execute(
         select(Tenant, Role)
         .join(Membership, Membership.tenant_id == Tenant.id)
@@ -377,6 +385,7 @@ def oidc_callback(
     elif user.status != "active":
         raise ProblemError(status=403, title="Account Inactive", detail="This account is disabled or deleted.")
 
+    set_user_context(db, user.id)
     memberships = db.execute(
         select(Tenant)
         .join(Membership, Membership.tenant_id == Tenant.id)
