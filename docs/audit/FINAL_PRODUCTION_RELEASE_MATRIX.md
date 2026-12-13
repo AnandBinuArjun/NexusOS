@@ -17,7 +17,7 @@
 | Security headers & config guards | **PASS** | CSP, HSTS (staging/prod), `Cache-Control: no-store` on `/api/v1/auth/*`, HTTPS-only prod OIDC & no wildcard CORS |
 | Dependencies | **PARTIAL** | `PyJWT==2.15.0` (0 vulns), `cryptography==50.0.2` (0 vulns); CI enforces `pip-audit` (documented `starlette==0.41.3` exception) and `npm audit --omit=dev --audit-level=critical` |
 | Infrastructure & HTTPS staging | **BLOCKED** | Terraform VPC/RDS/Redis/KMS/S3 reference complete (`NOT APPLIED` — requires owner approval) |
-| Browser E2E in CI | **NOT TESTED** | `tests/e2e/smoke.spec.ts` and `tests/e2e/onboarding.spec.ts` committed; not yet executed in CI |
+| Browser E2E in CI | **PASS** | `NexusOS Browser E2E` (`49047109986`, `1m51s`) ran Chromium against real PostgreSQL 16 + `pgvector`, migrations `0001`–`0010`, Redis, FastAPI & Next.js (`smoke.spec.ts` & `onboarding.spec.ts`) |
 | Backups & restore drill | **NOT TESTED** | Runbook documented; timed restore drill pending on real Postgres instance |
 | Privacy & data lifecycle | **PARTIAL** | Privacy/Terms/Status pages + account deactivate/delete PII anonymisation implemented; formal legal/DPO review required |
 | External security review | **BLOCKED** | Independent pen-test required prior to sensitive customer data |
